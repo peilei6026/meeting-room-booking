@@ -1,4 +1,4 @@
-const BASE = location.pathname.replace(/\/+$/, '');
+export const BASE = location.pathname.replace(/\/+$/, '');
 
 async function apiOnce(path, opts) {
   const res = await fetch(`${BASE}/api${path}`, {

@@ -456,6 +456,11 @@
   const MF_APPS = {
     quadrant: { file: 'quadrant.js', global: 'MFQUADRANT' },
     book: { file: 'book.js', global: 'MFBOOK' },
+    rooms: { file: 'rooms.js', global: 'MFROOMS' },
+    users: { file: 'users.js', global: 'MFUSERS' },
+    roles: { file: 'roles.js', global: 'MFROLES' },
+    audit: { file: 'audit.js', global: 'MFAUDIT' },
+    settings: { file: 'settings.js', global: 'MFSETTINGS' },
   };
   const mfState = { name: null, app: null, token: 0 };
   const mfLoads = {};
@@ -515,6 +520,11 @@
       toast('新版页面加载失败，已回退旧界面', 'error');
       if (name === 'quadrant') renderQuadrant();
       else if (name === 'book') renderBook();
+      else if (name === 'rooms') renderRooms();
+      else if (name === 'users') renderUsers();
+      else if (name === 'roles') renderRoles();
+      else if (name === 'audit') renderAudit();
+      else if (name === 'settings') renderSettings();
     }
   }
 

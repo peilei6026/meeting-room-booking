@@ -2435,3 +2435,8 @@ textarea:focus {
   object-fit: contain;
   border-radius: 8px;
 }
+
+/* 微应用：角色卡等高 */
+.role-grid { grid-auto-rows: 1fr; }
+.role-card { display: flex; flex-direction: column; }
+.role-card .role-foot { margin-top: auto; }

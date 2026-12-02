@@ -1,0 +1,280 @@
+import { createRoot } from 'react-dom/client';
+import { useEffect, useState } from 'react';
+import { api } from '../../lib/api.js';
+import { toast, Modal } from '../../lib/ui.jsx';
+import { can, fetchMe } from '../../lib/format.js';
+
+const QUICK_EQUIP = ['投影', '视频会议', '白板', '电视', '音响', '电话会议', '无线投屏'];
+
+function RoomModal({ room, defaults, onClose, onDone }) {
+  const editing = Boolean(room);
+  const value = room || {
+    name: '', location: '', capacity: '', equipment: [],
+    openStart: defaults.workStart, openEnd: defaults.workEnd, status: 'active', sortOrder: 0,
+  };
+  const [name, setName] = useState(value.name || '');
+  const [location, setLocation] = useState(value.location || '');
+  const [capacity, setCapacity] = useState(value.capacity || '');
+  const [sortOrder, setSortOrder] = useState(value.sortOrder || 0);
+  const [openStart, setOpenStart] = useState(value.openStart);
+  const [openEnd, setOpenEnd] = useState(value.openEnd);
+  const [equipment, setEquipment] = useState((value.equipment || []).join('，'));
+  const [status, setStatus] = useState(value.status || 'active');
+  const [err, setErr] = useState('');
+
+  function addEquip(tag) {
+    const tokens = equipment.split(/[,，、]/).map((x) => x.trim()).filter(Boolean);
+    if (tokens.includes(tag)) return;
+    setEquipment([...tokens, tag].join('，'));
+  }
+
+  async function submit(e) {
+    e.preventDefault();
+    setErr('');
+    if (!name.trim()) {
+      setErr('请填写会议室名称');
+      return;
+    }
+    const body = {
+      name: name.trim(),
+      location: location.trim(),
+      capacity: Number(capacity || 0),
+      sortOrder: Number(sortOrder || 0),
+      equipment,
+      openStart,
+      openEnd,
+      status,
+    };
+    try {
+      if (editing) await api(`/rooms/${room.id}`, { method: 'PUT', body });
+      else await api('/rooms', { method: 'POST', body });
+      toast(editing ? '已保存' : '已创建', 'success');
+      onDone();
+    } catch (e2) {
+      setErr(e2.message);
+    }
+  }
+
+  return (
+    <Modal onClose={onClose}>
+      <div className="modal-head">
+        <div className="modal-title">{editing ? '编辑会议室' : '新增会议室'}</div>
+        <button className="modal-close" type="button" onClick={onClose}>×</button>
+      </div>
+      <form onSubmit={submit}>
+        <div className="modal-body">
+          <div className="form-grid cols-2">
+            <div className="field">
+              <label>名称 <span style={{ color: 'var(--danger)' }}>*</span></label>
+              <input className="input" maxLength={40} placeholder="如：星辰会议室" value={name} onChange={(e) => setName(e.target.value)} />
+            </div>
+            <div className="field">
+              <label>位置</label>
+              <input className="input" maxLength={60} placeholder="如：3F-301" value={location} onChange={(e) => setLocation(e.target.value)} />
+            </div>
+            <div className="field">
+              <label>容纳人数</label>
+              <input className="input" type="number" min={0} max={500} placeholder="如：12" value={capacity} onChange={(e) => setCapacity(e.target.value)} />
+            </div>
+            <div className="field">
+              <label>排序</label>
+              <input className="input" type="number" value={sortOrder} onChange={(e) => setSortOrder(e.target.value)} />
+            </div>
+            <div className="field">
+              <label>开放开始</label>
+              <input className="input" type="time" value={openStart} onChange={(e) => setOpenStart(e.target.value)} />
+            </div>
+            <div className="field">
+              <label>开放结束</label>
+              <input className="input" type="time" value={openEnd} onChange={(e) => setOpenEnd(e.target.value)} />
+            </div>
+          </div>
+          <div className="form-grid" style={{ marginTop: 14 }}>
+            <div className="field">
+              <label>设备（逗号分隔，可点击下方快捷标签）</label>
+              <input className="input" placeholder="投影，视频会议，白板" value={equipment} onChange={(e) => setEquipment(e.target.value)} />
+              <div className="chip-row" style={{ marginTop: 8 }}>
+                {QUICK_EQUIP.map((x) => (
+                  <button key={x} type="button" className="chip" onClick={() => addEquip(x)}>+ {x}</button>
+                ))}
+              </div>
+            </div>
+            <div className="field">
+              <label>状态</label>
+              <select className="input" value={status} onChange={(e) => setStatus(e.target.value)}>
+                <option value="active">启用（可预订）</option>
+                <option value="disabled">停用（不展示）</option>
+              </select>
+            </div>
+          </div>
+          <div className="form-error" style={{ marginTop: 10 }}>{err}</div>
+        </div>
+        <div className="modal-foot">
+          <button type="button" className="btn" onClick={onClose}>取消</button>
+          <button type="submit" className="btn btn-primary">{editing ? '保存' : '创建'}</button>
+        </div>
+      </form>
+    </Modal>
+  );
+}
+
+let savedRooms = null;
+
+function RoomsPage() {
+  const [rooms, setRooms] = useState(savedRooms);
+  const [me, setMe] = useState(null);
+  const [err, setErr] = useState('');
+  const [editing, setEditing] = useState(null); // {room} 或 {} 表示新增
+  const [pendingDel, setPendingDel] = useState(null);
+
+  async function load() {
+    try {
+      const data = await api('/rooms?includeDisabled=1');
+      savedRooms = data.rooms;
+      setRooms(data.rooms);
+      setErr('');
+    } catch (e) {
+      setErr(e.message);
+    }
+  }
+
+  useEffect(() => {
+    fetchMe().then(setMe);
+    if (!savedRooms) load();
+  }, []);
+
+  async function doDisable() {
+    const room = pendingDel;
+    try {
+      const res = await api(`/rooms/${room.id}`, { method: 'DELETE' });
+      toast(res.message || '已停用', 'success');
+      setPendingDel(null);
+      load();
+    } catch (e) {
+      toast(e.message, 'error');
+    }
+  }
+
+  async function doEnable(room) {
+    try {
+      await api(`/rooms/${room.id}`, { method: 'PUT', body: { status: 'active' } });
+      toast('已重新启用', 'success');
+      load();
+    } catch (e) {
+      toast(e.message, 'error');
+    }
+  }
+
+  if (err) return <div className="empty"><strong>加载失败</strong>{err}</div>;
+  if (!rooms) return <div className="empty">正在加载…</div>;
+
+  const active = rooms.filter((r) => r.status === 'active').length;
+
+  return (
+    <>
+      <div className="page-head">
+        <div>
+          <h1>会议室管理</h1>
+          <p className="sub">维护会议室名称、位置、设备、容纳人数与开放时段；停用为软删除，历史记录保留</p>
+        </div>
+        {can(me, 'room:create') ? (
+          <button className="btn btn-primary" type="button" onClick={() => setEditing({})}>+ 新增会议室</button>
+        ) : null}
+      </div>
+
+      <div className="card">
+        <div className="card-head">
+          <div className="card-title">全部会议室</div>
+          <div className="badge badge-gray">启用 {active} · 停用 {rooms.length - active}</div>
+        </div>
+        <div className="table-wrap">
+          <table className="data">
+            <thead>
+              <tr>
+                <th>会议室</th>
+                <th style={{ width: 92 }}>容纳</th>
+                <th style={{ width: 360 }}>设备</th>
+                <th style={{ width: 132 }}>开放时段</th>
+                <th style={{ width: 92 }}>状态</th>
+                <th style={{ width: 150 }}>操作</th>
+              </tr>
+            </thead>
+            <tbody>
+              {rooms.length ? rooms.map((room) => (
+                <tr key={room.id}>
+                  <td>
+                    <div className="cell-title">{room.name}</div>
+                    <div className="cell-sub">{room.location || '未填写位置'}</div>
+                  </td>
+                  <td>{room.capacity ? `${room.capacity} 人` : '—'}</td>
+                  <td>
+                    <div className="chip-row">
+                      {(room.equipment || []).length
+                        ? room.equipment.map((e) => <span className="tag" key={e}>{e}</span>)
+                        : '—'}
+                    </div>
+                  </td>
+                  <td>{room.openStart}–{room.openEnd}</td>
+                  <td>{room.status === 'active'
+                    ? <span className="badge badge-green">启用</span>
+                    : <span className="badge badge-gray">停用</span>}</td>
+                  <td>
+                    <div className="row-actions">
+                      <button className="btn btn-sm" type="button" onClick={() => setEditing({ room })}>编辑</button>
+                      {room.status === 'active'
+                        ? <button className="btn btn-sm btn-danger" type="button" onClick={() => setPendingDel(room)}>停用</button>
+                        : <button className="btn btn-sm" type="button" onClick={() => doEnable(room)}>启用</button>}
+                    </div>
+                  </td>
+                </tr>
+              )) : (
+                <tr><td colSpan={6}><div className="empty"><strong>暂无会议室</strong>点击右上角新增</div></td></tr>
+              )}
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      {editing ? (
+        <RoomModal
+          room={editing.room || null}
+          defaults={{ workStart: '08:00', workEnd: '20:00' }}
+          onClose={() => setEditing(null)}
+          onDone={() => { setEditing(null); load(); }}
+        />
+      ) : null}
+
+      {pendingDel ? (
+        <Modal onClose={() => setPendingDel(null)}>
+          <div className="modal-head">
+            <div className="modal-title">停用会议室</div>
+            <button className="modal-close" type="button" onClick={() => setPendingDel(null)}>×</button>
+          </div>
+          <div className="modal-body">
+            <p style={{ margin: 0 }}>
+              确认停用「{pendingDel.name}」吗？停用为软删除：会议室不再出现在预订与展示页，历史预订与审计记录完整保留，可随时重新启用。
+            </p>
+          </div>
+          <div className="modal-foot">
+            <button className="btn" type="button" onClick={() => setPendingDel(null)}>取消</button>
+            <button className="btn btn-danger" type="button" onClick={doDisable}>停用</button>
+          </div>
+        </Modal>
+      ) : null}
+    </>
+  );
+}
+
+let reactRoot = null;
+
+export function mount(el) {
+  if (reactRoot) return;
+  reactRoot = createRoot(el);
+  reactRoot.render(<RoomsPage />);
+}
+
+export function unmount() {
+  if (!reactRoot) return;
+  reactRoot.unmount();
+  reactRoot = null;
+}

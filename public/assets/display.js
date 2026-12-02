@@ -190,7 +190,7 @@
         <div class="d-brand">
           <div class="d-mark"><img src="${BASE}/assets/logo.png" alt="事事灵" /></div>
           <div class="d-brand-text">
-            <h1>事事灵 · 工作台</h1>
+            <h1>星河</h1>
             <p>${esc(data.date)}</p>
           </div>
         </div>

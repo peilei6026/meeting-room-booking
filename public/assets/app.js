@@ -481,6 +481,94 @@
         </article>`;
   }
 
+  const qtState = { items: [], todayStart: 0 };
+
+  function qtCardEl(task) {
+    const box = document.createElement('div');
+    box.innerHTML = quadrantCard(task, qtState.todayStart);
+    return box.firstElementChild;
+  }
+
+  function qtListEl(qid) {
+    return document.querySelector(`.qt-list[data-quadrant="${qid}"]`);
+  }
+
+  function qtSyncCol(qid) {
+    const list = qtListEl(qid);
+    if (!list) return;
+    const col = document.querySelector(`.qt-col[data-quadrant="${qid}"]`);
+    const cards = list.querySelectorAll('.qt-card');
+    let pendingCount = 0;
+    cards.forEach((card) => {
+      if (!card.classList.contains('is-done')) pendingCount += 1;
+    });
+    const countEl = col ? col.querySelector('.qt-count') : null;
+    if (countEl) countEl.textContent = String(pendingCount);
+
+    const addBtn = list.querySelector('.qt-add');
+    const empty = list.querySelector('.qt-empty');
+    if (cards.length === 0) {
+      if (!empty && addBtn) {
+        const ph = document.createElement('div');
+        ph.className = 'qt-empty';
+        ph.textContent = '把任务拖到这里';
+        list.insertBefore(ph, addBtn);
+      }
+    } else if (empty) {
+      empty.remove();
+    }
+    if (addBtn && addBtn !== list.lastElementChild) list.appendChild(addBtn);
+  }
+
+  function qtFlash(el) {
+    if (!el) return;
+    el.classList.add('qt-flash');
+    setTimeout(() => el.classList.remove('qt-flash'), 700);
+  }
+
+  function qtReplaceCard(task) {
+    const old = document.querySelector(`.qt-card[data-id="${task.id}"]`);
+    if (!old) return null;
+    const el = qtCardEl(task);
+    old.replaceWith(el);
+    qtFlash(el);
+    qtSyncCol(task.quadrant);
+    return el;
+  }
+
+  function qtMoveCard(task, fromQuadrant) {
+    const list = qtListEl(task.quadrant);
+    if (!list) return null;
+    const old = document.querySelector(`.qt-card[data-id="${task.id}"]`);
+    const el = qtCardEl(task);
+    if (old) old.remove();
+    const addBtn = list.querySelector('.qt-add');
+    if (addBtn) list.insertBefore(el, addBtn);
+    else list.appendChild(el);
+    qtFlash(el);
+    qtSyncCol(fromQuadrant);
+    qtSyncCol(task.quadrant);
+    return el;
+  }
+
+  function qtApply(updated, fromQuadrant) {
+    if (!updated) return;
+    const idx = qtState.items.findIndex((item) => item.id === updated.id);
+    if (idx >= 0) qtState.items[idx] = updated;
+    if (fromQuadrant && Number(fromQuadrant) !== Number(updated.quadrant)) {
+      qtMoveCard(updated, fromQuadrant);
+    } else {
+      qtReplaceCard(updated);
+    }
+  }
+
+  function qtRemove(task) {
+    const card = document.querySelector(`.qt-card[data-id="${task.id}"]`);
+    if (card) card.remove();
+    qtState.items = qtState.items.filter((item) => item.id !== task.id);
+    qtSyncCol(task.quadrant);
+  }
+
   function openTaskEditor(task) {
     openModal(`
       <div class="modal-head">
@@ -526,10 +614,10 @@
         dueAt: dueValue ? new Date(`${dueValue}T00:00:00`).getTime() : null,
       };
       try {
-        await api(`/quadrant/tasks/${task.id}`, { method: 'PATCH', body });
+        const res = await api(`/quadrant/tasks/${task.id}`, { method: 'PATCH', body });
         closeModal();
         toast('任务已更新', 'ok');
-        await renderQuadrant();
+        qtApply(res && res.task, task.quadrant);
       } catch (err) {
         toast(err.message, 'error');
       }
@@ -547,6 +635,8 @@
       return;
     }
     const todayStart = dayStart(Date.now());
+    qtState.items = items;
+    qtState.todayStart = todayStart;
     const pending = (qid) => items.filter((item) => item.quadrant === qid && !item.done).length;
 
     $('#view').innerHTML = `
@@ -593,22 +683,34 @@
       }
       const quadrant = Number($('#qt-quadrant').value);
       try {
-        await api('/quadrant/tasks', { method: 'POST', body: { title, quadrant } });
-        toast(`已加入「${quadrantTitle(quadrant)}」`, 'ok');
-        await renderQuadrant();
-        const next = $('#qt-title');
-        if (next) {
-          next.value = '';
-          next.focus();
+        const res = await api('/quadrant/tasks', { method: 'POST', body: { title, quadrant } });
+        const task = res && res.task;
+        const list = qtListEl(quadrant);
+        if (task && list) {
+          qtState.items.push(task);
+          const addBtn = list.querySelector('.qt-add');
+          const el = qtCardEl(task);
+          if (addBtn) list.insertBefore(el, addBtn);
+          else list.appendChild(el);
+          qtFlash(el);
+          qtSyncCol(quadrant);
+          el.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
         }
+        toast(`已加入「${quadrantTitle(quadrant)}」`, 'ok');
+        input.value = '';
+        input.focus();
       } catch (err) {
         toast(err.message, 'error');
       }
     });
 
-    $$('.qt-add').forEach((btn) => {
-      btn.addEventListener('click', () => {
-        const qid = Number(btn.dataset.add);
+    const board = document.querySelector('.qt-board');
+    if (!board) return;
+
+    board.addEventListener('click', (e) => {
+      const addBtn = e.target.closest('.qt-add');
+      if (addBtn) {
+        const qid = Number(addBtn.dataset.add);
         const sel = $('#qt-quadrant');
         const input = $('#qt-title');
         if (sel) sel.value = String(qid);
@@ -616,72 +718,81 @@
           input.focus();
           input.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
         }
-      });
+        return;
+      }
+      const card = e.target.closest('.qt-card');
+      if (!card) return;
+      const id = Number(card.dataset.id);
+      const task = qtState.items.find((item) => item.id === id);
+      if (!task) return;
+      const act = e.target.closest('[data-act]');
+      if (!act) {
+        openTaskEditor(task);
+        return;
+      }
+      if (act.dataset.act === 'toggle') {
+        api(`/quadrant/tasks/${id}`, { method: 'PATCH', body: { done: !task.done } })
+          .then((res) => {
+            qtApply((res && res.task) || Object.assign({}, task, { done: !task.done }), task.quadrant);
+          })
+          .catch((err) => toast(err.message, 'error'));
+      } else if (act.dataset.act === 'del') {
+        api(`/quadrant/tasks/${id}`, { method: 'DELETE' })
+          .then(() => {
+            qtRemove(task);
+            toast('已删除任务', 'ok');
+          })
+          .catch((err) => toast(err.message, 'error'));
+      }
     });
 
-    $$('.qt-card').forEach((card) => {
-      card.addEventListener('click', (e) => {
-        const act = e.target.closest('[data-act]');
-        const id = Number(card.dataset.id);
-        const task = items.find((item) => item.id === id);
-        if (!task) return;
-        if (!act) {
-          openTaskEditor(task);
-          return;
-        }
-        if (act.dataset.act === 'toggle') {
-          api(`/quadrant/tasks/${id}`, { method: 'PATCH', body: { done: !task.done } })
-            .then(() => renderQuadrant())
-            .catch((err) => toast(err.message, 'error'));
-        } else if (act.dataset.act === 'del') {
-          api(`/quadrant/tasks/${id}`, { method: 'DELETE' })
-            .then(() => {
-              toast('已删除任务', 'ok');
-              return renderQuadrant();
-            })
-            .catch((err) => toast(err.message, 'error'));
-        }
-      });
-
-      card.addEventListener('dragstart', (e) => {
-        card.classList.add('dragging');
-        if (e.dataTransfer) {
-          e.dataTransfer.effectAllowed = 'move';
-          e.dataTransfer.setData('text/plain', card.dataset.id);
-        }
-      });
-      card.addEventListener('dragend', () => {
-        card.classList.remove('dragging');
-        $$('.qt-list').forEach((list) => list.classList.remove('drop-target'));
-      });
+    board.addEventListener('dragstart', (e) => {
+      const card = e.target.closest('.qt-card');
+      if (!card) return;
+      card.classList.add('dragging');
+      if (e.dataTransfer) {
+        e.dataTransfer.effectAllowed = 'move';
+        e.dataTransfer.setData('text/plain', card.dataset.id);
+      }
     });
 
-    $$('.qt-list').forEach((list) => {
+    board.addEventListener('dragend', (e) => {
+      const card = e.target.closest('.qt-card');
+      if (card) card.classList.remove('dragging');
+      board.querySelectorAll('.qt-list').forEach((list) => list.classList.remove('drop-target'));
+    });
+
+    board.addEventListener('dragover', (e) => {
+      const list = e.target.closest('.qt-list');
+      if (!list) return;
+      e.preventDefault();
+      if (e.dataTransfer) e.dataTransfer.dropEffect = 'move';
+      list.classList.add('drop-target');
+    });
+
+    board.addEventListener('dragleave', (e) => {
+      const list = e.target.closest('.qt-list');
+      if (!list) return;
+      if (!list.contains(e.relatedTarget)) list.classList.remove('drop-target');
+    });
+
+    board.addEventListener('drop', (e) => {
+      const list = e.target.closest('.qt-list');
+      if (!list) return;
+      e.preventDefault();
+      list.classList.remove('drop-target');
+      const raw = e.dataTransfer ? e.dataTransfer.getData('text/plain') : '';
+      const id = Number(raw);
+      if (!id) return;
+      const task = qtState.items.find((item) => item.id === id);
       const target = Number(list.dataset.quadrant);
-      list.addEventListener('dragover', (e) => {
-        e.preventDefault();
-        if (e.dataTransfer) e.dataTransfer.dropEffect = 'move';
-        list.classList.add('drop-target');
-      });
-      list.addEventListener('dragleave', (e) => {
-        if (!list.contains(e.relatedTarget)) list.classList.remove('drop-target');
-      });
-      list.addEventListener('drop', async (e) => {
-        e.preventDefault();
-        list.classList.remove('drop-target');
-        const raw = e.dataTransfer ? e.dataTransfer.getData('text/plain') : '';
-        const id = Number(raw);
-        if (!id) return;
-        const task = items.find((item) => item.id === id);
-        if (!task || task.quadrant === target) return;
-        try {
-          await api(`/quadrant/tasks/${id}`, { method: 'PATCH', body: { quadrant: target } });
+      if (!task || task.quadrant === target) return;
+      api(`/quadrant/tasks/${id}`, { method: 'PATCH', body: { quadrant: target } })
+        .then((res) => {
+          qtApply((res && res.task) || Object.assign({}, task, { quadrant: target }), task.quadrant);
           toast(`已移动到「${quadrantTitle(target)}」`, 'ok');
-          await renderQuadrant();
-        } catch (err) {
-          toast(err.message, 'error');
-        }
-      });
+        })
+        .catch((err) => toast(err.message, 'error'));
     });
   }
 

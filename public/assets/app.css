@@ -1910,3 +1910,19 @@ table.data tbody tr:hover td {
   .qt-hero-form input { flex: 1 1 100%; }
   .qt-hero-form select { flex: 1; }
 }
+
+/* 局部更新的轻量反馈：卡片被替换/移动时闪一下，不做整页重绘 */
+.qt-card.qt-flash {
+  animation: qtFlash 0.7s ease;
+}
+
+@keyframes qtFlash {
+  0% {
+    background: #f0fdfa;
+    box-shadow: 0 0 0 2px rgba(15, 118, 110, 0.35);
+  }
+  100% {
+    background: var(--surface);
+    box-shadow: 0 0 0 2px rgba(15, 118, 110, 0);
+  }
+}

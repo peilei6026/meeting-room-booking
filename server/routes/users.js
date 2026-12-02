@@ -18,6 +18,9 @@ function serializeUser(row) {
     openId: row.open_id || '',
     email: row.email || '',
     department: row.department || '',
+    position: row.position || '',
+    employeeNo: row.employee_no || '',
+    remark: row.remark || '',
     avatar: row.avatar_url || '',
     roleId: row.role_id || null,
     roleName: row.role_name || '',
@@ -78,8 +81,8 @@ router.post('/', requirePermission('user:create'), (req, res, next) => {
     const status = body.status === 'disabled' ? 'disabled' : (roleId ? 'active' : 'pending');
     const now = Date.now();
     const info = db.prepare(`
-      INSERT INTO users (open_id, phone, password_hash, name, avatar_url, email, department, role_id, status, created_at)
-      VALUES (?, ?, ?, ?, '', ?, ?, ?, ?, ?)
+      INSERT INTO users (open_id, phone, password_hash, name, avatar_url, email, department, position, employee_no, remark, role_id, status, created_at)
+      VALUES (?, ?, ?, ?, '', ?, ?, ?, ?, ?, ?, ?, ?)
     `).run(
       openId || null,
       phone,
@@ -87,6 +90,9 @@ router.post('/', requirePermission('user:create'), (req, res, next) => {
       name.slice(0, 40),
       String(body.email || '').slice(0, 100),
       String(body.department || '').slice(0, 60),
+      String(body.position || '').slice(0, 40),
+      String(body.employeeNo || '').slice(0, 40),
+      String(body.remark || '').slice(0, 200),
       roleId,
       status,
       now,
@@ -131,12 +137,15 @@ router.put('/:id', requirePermission('user:update'), (req, res, next) => {
     const newPassword = body.password === undefined ? '' : String(body.password).trim();
     if (newPassword && newPassword.length < 6) throw badRequest('密码至少 6 位');
 
-    const fields = ['name = ?', 'phone = ?', 'email = ?', 'department = ?', 'role_id = ?', 'status = ?'];
+    const fields = ['name = ?', 'phone = ?', 'email = ?', 'department = ?', 'position = ?', 'employee_no = ?', 'remark = ?', 'role_id = ?', 'status = ?'];
     const values = [
       name.slice(0, 40),
       phone,
       body.email === undefined ? existing.email : String(body.email).slice(0, 100),
       body.department === undefined ? existing.department : String(body.department).slice(0, 60),
+      body.position === undefined ? (existing.position || '') : String(body.position).slice(0, 40),
+      body.employeeNo === undefined ? (existing.employee_no || '') : String(body.employeeNo).slice(0, 40),
+      body.remark === undefined ? (existing.remark || '') : String(body.remark).slice(0, 200),
       roleId,
       status,
     ];

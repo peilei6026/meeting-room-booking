@@ -575,18 +575,24 @@
     if (list) {
       list.addEventListener('click', async (e) => {
         const item = e.target.closest('.notif-item');
-        if (!item || item.classList.contains('is-read')) return;
+        if (!item) return;
         const id = Number(item.dataset.id);
-        try {
-          await api(`/notifications/${id}/read`, { method: 'POST' });
-          const n = notifState.items.find((x) => x.id === id);
-          if (n) n.read = true;
-          notifState.unread = Math.max(0, notifState.unread - 1);
-          setNotifBadge();
-          renderNotifList();
-        } catch (err) {
-          toast(err.message, 'error');
+        const n = notifState.items.find((x) => x.id === id);
+        if (n && !n.read) {
+          try {
+            await api(`/notifications/${id}/read`, { method: 'POST' });
+            n.read = true;
+            notifState.unread = Math.max(0, notifState.unread - 1);
+            setNotifBadge();
+          } catch (err) {
+            toast(err.message, 'error');
+          }
         }
+        if (n && n.refType === 'reservation' && n.refId) {
+          closeNotifPanel();
+          location.hash = `#/book?reservation=${n.refId}`;
+        }
+        renderNotifList();
       });
     }
 
@@ -757,7 +763,8 @@
 
   function renderRoute() {
     const allowed = allNavKeys();
-    let route = currentRoute();
+    const raw = currentRoute();
+    let route = raw.split('?')[0];
     if (!allowed.includes(route)) {
       route = 'today';
       location.hash = '#/today';

@@ -49,6 +49,14 @@ function nowMinutes() {
 
 const can = (me, perm) => Boolean(me && Array.isArray(me.permissions) && me.permissions.includes(perm));
 
+const PREF_KEY = 'mrb-booking-pref';
+function readPref() {
+  try { return JSON.parse(localStorage.getItem(PREF_KEY)) || {}; } catch { return {}; }
+}
+function writePref(pref) {
+  try { localStorage.setItem(PREF_KEY, JSON.stringify(pref)); } catch { /* 隐私模式下忽略 */ }
+}
+
 function roomOptionLabel(room) {
   return `${room.name}${room.location ? `（${room.location}）` : ''}${room.capacity ? ` · ${room.capacity} 人` : ''}`;
 }
@@ -63,12 +71,14 @@ function BookingModal({ data, opts, onClose, onDone }) {
   const rooms = data.rooms;
   const rules = data.rules;
   const editing = opts.reservation || null;
-  const [roomId, setRoomId] = useState(editing ? editing.roomId : opts.roomId || rooms[0].id);
+  const pref = editing ? {} : readPref();
+  const prefRoom = rooms.find((r) => r.id === Number(pref.roomId));
+  const [roomId, setRoomId] = useState(editing ? editing.roomId : (prefRoom ? prefRoom.id : opts.roomId || rooms[0].id));
   const [date, setDate] = useState(opts.date || data.date);
   const [start, setStart] = useState('');
-  const [duration, setDuration] = useState(0);
-  const [title, setTitle] = useState(editing ? editing.title : '');
-  const [attendees, setAttendees] = useState(editing && editing.attendees ? String(editing.attendees) : '');
+  const [duration, setDuration] = useState(Number(pref.duration) || 0);
+  const [title, setTitle] = useState(editing ? editing.title : (pref.title || ''));
+  const [attendees, setAttendees] = useState(editing && editing.attendees ? String(editing.attendees) : (pref.attendees != null ? String(pref.attendees) : ''));
   const [note, setNote] = useState(editing && editing.note ? editing.note : '');
   const [err, setErr] = useState('');
   const [busy, setBusy] = useState(false);
@@ -92,7 +102,16 @@ function BookingModal({ data, opts, onClose, onDone }) {
     return !busy && capOk;
   }
   const freeRooms = start && duration ? rooms.filter(roomFree) : [];
+  const sortedFree = freeRooms.slice().sort((a, b) => (a.capacity - attendeeNum) - (b.capacity - attendeeNum) || a.id - b.id);
   const currentFree = start && duration ? roomFree(room) : true;
+  function roomAvailLabel(r) {
+    if (!start || !duration) return '';
+    if (!roomFree(r)) {
+      const capBad = r.capacity > 0 && attendeeNum > r.capacity;
+      return capBad ? ' · 容量不足' : ' · 时段冲突';
+    }
+    return ' · 空闲';
+  }
 
   const startOptions = [];
   for (let m = openS; m < openE; m += rules.slotMinutes) {
@@ -128,7 +147,8 @@ function BookingModal({ data, opts, onClose, onDone }) {
       setDuration(durOptions.includes(want) ? want : durOptions[0] || 0);
       return;
     }
-    setDuration(durOptions.includes(60) ? 60 : durOptions[0] || 0);
+    const prefDur = Number(pref.duration);
+    setDuration(durOptions.includes(prefDur) ? prefDur : (durOptions.includes(60) ? 60 : durOptions[0] || 0));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [start]);
 
@@ -172,6 +192,7 @@ function BookingModal({ data, opts, onClose, onDone }) {
         : await api('/reservations', { method: 'POST', body });
       if (res.waitlisted) toast('已进入候补队列，有空位时自动转正', 'warn');
       else toast(res.message || '操作成功', 'success');
+      writePref({ title: title.trim(), attendees: attendeeCount, duration, roomId: Number(roomId) });
       onDone(body.date);
     } catch (e2) {
       setBusy(false);
@@ -196,7 +217,7 @@ function BookingModal({ data, opts, onClose, onDone }) {
               <label>会议室</label>
               <select className="input" value={roomId} disabled={Boolean(editing)} onChange={(e) => setRoomId(Number(e.target.value))}>
                 {rooms.map((r) => (
-                  <option key={r.id} value={r.id}>{roomOptionLabel(r)}</option>
+                  <option key={r.id} value={r.id}>{roomOptionLabel(r)}{roomAvailLabel(r)}</option>
                 ))}
               </select>
             </div>
@@ -236,9 +257,9 @@ function BookingModal({ data, opts, onClose, onDone }) {
           {start && duration ? (
             freeRooms.length ? (
               <div className="rec-hint">
-                <span>{currentFree ? `该时段「${room.name}」可用` : `该时段推荐：${freeRooms.slice(0, 3).map((r) => r.name).join('、')}`}</span>
-                {!currentFree && freeRooms[0] ? (
-                  <button type="button" className="btn btn-sm" onClick={() => setRoomId(freeRooms[0].id)}>改用 {freeRooms[0].name}</button>
+                <span>{currentFree ? `该时段「${room.name}」可用` : `该时段推荐：${sortedFree.slice(0, 3).map((r) => r.name).join('、')}`}</span>
+                {!currentFree && sortedFree[0] ? (
+                  <button type="button" className="btn btn-sm" onClick={() => setRoomId(sortedFree[0].id)}>改用 {sortedFree[0].name}</button>
                 ) : null}
               </div>
             ) : (
@@ -483,6 +504,7 @@ function BookingPage() {
   const [templates, setTemplates] = useState([]);
   const [busyTpl, setBusyTpl] = useState(0);
   const [tplSuggest, setTplSuggest] = useState(null);
+  const [mineKw, setMineKw] = useState('');
 
   useEffect(() => {
     let alive = true;
@@ -535,6 +557,18 @@ function BookingPage() {
       .catch((err) => { if (alive) setFailed(err.message); });
     return () => { alive = false; };
   }, [date]);
+
+  // 从通知等外部链接直达：#/book?reservation=<id> 直接打开详情
+  useEffect(() => {
+    const openFromHash = () => {
+      const m = location.hash.match(/reservation=(\d+)/);
+      if (m) openDetail(Number(m[1]));
+    };
+    openFromHash();
+    window.addEventListener('hashchange', openFromHash);
+    return () => window.removeEventListener('hashchange', openFromHash);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   function changeDate(next) {
     savedDate = next;
@@ -608,8 +642,10 @@ function BookingPage() {
   const gridLines = [];
   for (let m = winStart + slot; m < winEnd; m += slot) gridLines.push(m);
 
+  const mineKwTrim = mineKw.trim().toLowerCase();
   const mine = (grid.myReservations || [])
     .filter((r) => r.endAt >= grid.now)
+    .filter((r) => !mineKwTrim || `${r.title}${r.roomName}${r.userName || ''}`.toLowerCase().includes(mineKwTrim))
     .sort((a, b) => a.startAt - b.startAt);
 
   function roomStatus(room) {
@@ -823,6 +859,11 @@ function BookingPage() {
             <div className="card-sub">即将开始与候补中的预订</div>
           </div>
           <span className="badge badge-gray">{mine.length} 条</span>
+        </div>
+        <div className="filter-bar" style={{ margin: '0 0 12px' }}>
+          <div className="field grow">
+            <input className="input" placeholder="搜索主题 / 会议室 / 预订人" value={mineKw} onChange={(e) => setMineKw(e.target.value)} />
+          </div>
         </div>
         <div className="mine-list">
           {mine.length ? mine.map((r) => (

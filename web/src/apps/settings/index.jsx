@@ -104,6 +104,7 @@ function SettingsPage() {
       work_start: form.work_start,
       work_end: form.work_end,
       audit_retention_months: Number(form.audit_retention_months),
+      remind_minutes: Number(form.remind_minutes),
       conflict_strategy: form.conflict_strategy,
       display_title_mode: form.display_title_mode,
     };
@@ -217,6 +218,10 @@ function SettingsPage() {
                   <input className="input" type="number" min={1} max={120} disabled={readonly} value={form.audit_retention_months} onChange={set('audit_retention_months')} />
                 </div>
                 <div className="field">
+                  <label>会前提醒（分钟）</label>
+                  <input className="input" type="number" min={1} max={120} step={5} disabled={readonly} value={form.remind_minutes} onChange={set('remind_minutes')} />
+                </div>
+                <div className="field">
                   <label>展示页会议主题</label>
                   <select className="input" disabled={readonly} value={form.display_title_mode} onChange={set('display_title_mode')}>
                     <option value="full">显示完整主题</option>
@@ -274,6 +279,7 @@ function SettingsPage() {
             <strong>{settings.display_title_mode === 'short' ? '简称' : settings.display_title_mode === 'hidden' ? '隐藏' : '完整'}</strong>
           </div>
           <div className="preview-line"><span>审计保留</span><strong>{settings.audit_retention_months} 个月</strong></div>
+          <div className="preview-line"><span>会前提醒</span><strong>{settings.remind_minutes || 15} 分钟</strong></div>
           <p style={{ marginTop: 16, fontSize: 12, opacity: 0.75, lineHeight: 1.7 }}>
             需要外部系统读取审计记录时，使用 X-Audit-Token 调用 /meeting/api/open/audit。
           </p>

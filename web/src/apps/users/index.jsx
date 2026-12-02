@@ -8,11 +8,14 @@ const PHONE_RE = /^1[3-9]\d{9}$/;
 
 function UserModal({ user, roles, onClose, onDone }) {
   const editing = Boolean(user);
-  const value = user || { name: '', phone: '', department: '', email: '', roleId: '', status: 'pending', openId: '' };
+  const value = user || { name: '', phone: '', department: '', email: '', position: '', employeeNo: '', remark: '', roleId: '', status: 'pending', openId: '' };
   const [name, setName] = useState(value.name || '');
   const [phone, setPhone] = useState(value.phone || '');
   const [password, setPassword] = useState('');
   const [dept, setDept] = useState(value.department || '');
+  const [position, setPosition] = useState(value.position || '');
+  const [employeeNo, setEmployeeNo] = useState(value.employeeNo || '');
+  const [remark, setRemark] = useState(value.remark || '');
   const [email, setEmail] = useState(value.email || '');
   const [openId, setOpenId] = useState(value.openId || '');
   const [roleId, setRoleId] = useState(value.roleId ? String(value.roleId) : '');
@@ -27,6 +30,9 @@ function UserModal({ user, roles, onClose, onDone }) {
       phone: phone.trim(),
       email: email.trim(),
       department: dept.trim(),
+      position: position.trim(),
+      employeeNo: employeeNo.trim(),
+      remark: remark.trim(),
       roleId: roleId ? Number(roleId) : null,
       status,
     };
@@ -87,6 +93,14 @@ function UserModal({ user, roles, onClose, onDone }) {
               <input className="input" value={dept} onChange={(e) => setDept(e.target.value)} />
             </div>
             <div className="field">
+              <label>职位</label>
+              <input className="input" maxLength={40} value={position} onChange={(e) => setPosition(e.target.value)} />
+            </div>
+            <div className="field">
+              <label>工号</label>
+              <input className="input" maxLength={40} value={employeeNo} onChange={(e) => setEmployeeNo(e.target.value)} />
+            </div>
+            <div className="field">
               <label>邮箱</label>
               <input className="input" value={email} onChange={(e) => setEmail(e.target.value)} />
             </div>
@@ -109,6 +123,10 @@ function UserModal({ user, roles, onClose, onDone }) {
                 <option value="disabled">停用</option>
               </select>
             </div>
+          </div>
+          <div className="field" style={{ marginTop: 12 }}>
+            <label>备注</label>
+            <textarea className="input" maxLength={200} rows={2} value={remark} onChange={(e) => setRemark(e.target.value)} />
           </div>
           <p className="hint" style={{ marginTop: 12 }}>
             手机号就是登录账号，密码至少 6 位；分配角色后账号自动启用，停用后无法登录。
@@ -170,7 +188,7 @@ function UsersPage() {
 
   const kw = keyword.trim().toLowerCase();
   const filtered = items.filter((u) => {
-    if (kw && !(`${u.name || ''}${u.phone || ''}${u.department || ''}`.toLowerCase().includes(kw))) return false;
+    if (kw && !(`${u.name || ''}${u.phone || ''}${u.department || ''}${u.position || ''}${u.employeeNo || ''}`.toLowerCase().includes(kw))) return false;
     if (roleFilter === '__none__' && u.roleId) return false;
     if (roleFilter && roleFilter !== '__none__' && String(u.roleId) !== roleFilter) return false;
     if (statusFilter && u.status !== statusFilter) return false;
@@ -248,7 +266,7 @@ function UsersPage() {
                       <div className="avatar" style={{ width: 30, height: 30, fontSize: 12 }}>{(u.name || '?').slice(0, 1)}</div>
                       <div>
                         <div className="cell-title">{u.name}</div>
-                        <div className="cell-sub">{u.department || '—'}</div>
+                        <div className="cell-sub">{[u.department, u.position].filter(Boolean).join(' · ') || '—'}{u.employeeNo ? ` · 工号 ${u.employeeNo}` : ''}</div>
                       </div>
                     </div>
                   </td>

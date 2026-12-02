@@ -55,6 +55,10 @@ router.put('/', requirePermission('settings:update'), (req, res, next) => {
     if (!Number.isInteger(retention) || retention < 1 || retention > 120) {
       throw badRequest('审计保留月数需为 1–120 的整数');
     }
+    const remindMin = Number(next.remind_minutes);
+    if (!Number.isInteger(remindMin) || remindMin < 1 || remindMin > 120) {
+      throw badRequest('会前提醒提前分钟需为 1–120 的整数');
+    }
     if (!THEME_MODES.includes(next.default_theme)) {
       throw badRequest('默认主题只能为 auto / light / dark');
     }

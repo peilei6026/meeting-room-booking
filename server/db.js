@@ -199,6 +199,9 @@ if (!userColumns.includes('phone')) db.exec('ALTER TABLE users ADD COLUMN phone 
 if (!userColumns.includes('password_hash')) db.exec('ALTER TABLE users ADD COLUMN password_hash TEXT');
 if (!userColumns.includes('pref_theme')) db.exec("ALTER TABLE users ADD COLUMN pref_theme TEXT NOT NULL DEFAULT 'auto'");
 if (!userColumns.includes('pref_palette')) db.exec("ALTER TABLE users ADD COLUMN pref_palette TEXT NOT NULL DEFAULT ''");
+if (!userColumns.includes('position')) db.exec("ALTER TABLE users ADD COLUMN position TEXT NOT NULL DEFAULT ''");
+if (!userColumns.includes('employee_no')) db.exec("ALTER TABLE users ADD COLUMN employee_no TEXT NOT NULL DEFAULT ''");
+if (!userColumns.includes('remark')) db.exec("ALTER TABLE users ADD COLUMN remark TEXT NOT NULL DEFAULT ''");
 db.exec('CREATE UNIQUE INDEX IF NOT EXISTS idx_users_phone ON users(phone) WHERE phone IS NOT NULL');
 
 // 兼容历史库：四象限任务补上进度列
@@ -214,6 +217,7 @@ const DEFAULT_SETTINGS = {
   work_start: '08:00',
   work_end: '20:00',
   audit_retention_months: '12',
+  remind_minutes: '15',
   display_title_mode: 'full',
   default_theme: 'auto',
   default_palette: 'blue',

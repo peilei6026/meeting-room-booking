@@ -1,11 +1,10 @@
 'use strict';
 
-const { db } = require('./db');
+const { db, getSetting } = require('./db');
 const time = require('./time');
 
-// 会前提醒提前量（分钟）
+// 会前提醒默认提前量（分钟）；实际以系统配置 remind_minutes 为准
 const REMIND_MINUTES = 15;
-const REMIND_MS = REMIND_MINUTES * 60 * 1000;
 
 function create({ userId, type, title, body, refType, refId }) {
   const now = Date.now();
@@ -20,6 +19,8 @@ function create({ userId, type, title, body, refType, refId }) {
 /** 扫描即将开始的已确认预订，为其补一条未读会前提醒（按预订去重） */
 function sweepReminders() {
   const now = Date.now();
+  const remindMin = Math.max(1, Number(getSetting('remind_minutes', String(REMIND_MINUTES))) || REMIND_MINUTES);
+  const remindMs = remindMin * 60 * 1000;
   const upcoming = db.prepare(`
     SELECT r.id, r.user_id, r.start_at, r.end_at, r.title,
            rooms.name AS room_name, rooms.location AS room_location
@@ -27,7 +28,7 @@ function sweepReminders() {
     JOIN rooms ON rooms.id = r.room_id
     WHERE r.status = 'confirmed'
       AND r.start_at > ? AND r.start_at - ? <= ?
-  `).all(now, now, REMIND_MS);
+  `).all(now, now, remindMs);
 
   for (const r of upcoming) {
     const exists = db.prepare(

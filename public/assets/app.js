@@ -481,7 +481,7 @@
     cancelled: '已取消',
     info: '通知',
   };
-  const notifState = { items: [], unread: 0, open: false, timer: null };
+  const notifState = { items: [], unread: 0, open: false, timer: null, filter: 'all' };
 
   function fmtNotifTime(ts) {
     const d = new Date(Number(ts) + OFFSET_MS);
@@ -502,11 +502,15 @@
   function renderNotifList() {
     const list = $('#notif-list');
     if (!list) return;
-    if (notifState.items.length === 0) {
-      list.innerHTML = '<div class="empty notif-empty"><strong>暂无通知</strong><span>预订、候补和会前提醒会出现在这里</span></div>';
+    $$('.notif-filter .chip').forEach((c) => {
+      c.classList.toggle('is-on', c.dataset.filter === notifState.filter);
+    });
+    const visible = notifState.items.filter((n) => notifState.filter === 'all' || n.type === notifState.filter);
+    if (visible.length === 0) {
+      list.innerHTML = '<div class="empty notif-empty"><strong>' + (notifState.items.length ? '该类型下暂无通知' : '暂无通知') + '</strong><span>预订、候补和会前提醒会出现在这里</span></div>';
       return;
     }
-    list.innerHTML = notifState.items.map((n) => {
+    list.innerHTML = visible.map((n) => {
       const label = NOTIF_TYPE_LABEL[n.type] || NOTIF_TYPE_LABEL.info;
       const titleText = n.title && n.title !== label ? esc(n.title) : '';
       return `
@@ -560,6 +564,13 @@
         e.stopPropagation();
         if (notifState.open) closeNotifPanel();
         else openNotifPanel();
+      });
+    });
+
+    $$('.notif-filter .chip').forEach((c) => {
+      c.addEventListener('click', () => {
+        notifState.filter = c.dataset.filter || 'all';
+        renderNotifList();
       });
     });
 
@@ -639,6 +650,10 @@
               <span class="bell-badge" data-badge hidden></span>
             </button>
           </div>
+          <div class="global-search">
+            <input id="global-search-input" class="input" type="text" placeholder="搜索会议 / 待办 / 会议室" autocomplete="off" />
+            <div class="gs-results" id="gs-results" hidden></div>
+          </div>
           <nav class="side-nav" id="nav">
             ${groups.map((g) => `
               <div class="nav-group">
@@ -664,6 +679,15 @@
             <strong>通知</strong>
             <button class="btn btn-sm" id="notif-read-all" type="button">全部已读</button>
           </div>
+          <div class="notif-filter chip-row">
+            <button class="chip" type="button" data-filter="all">全部</button>
+            <button class="chip" type="button" data-filter="reminder">会前提醒</button>
+            <button class="chip" type="button" data-filter="created">预订成功</button>
+            <button class="chip" type="button" data-filter="waitlist">候补</button>
+            <button class="chip" type="button" data-filter="promoted">转正</button>
+            <button class="chip" type="button" data-filter="cancelled">取消</button>
+            <button class="chip" type="button" data-filter="info">通知</button>
+          </div>
           <div class="notif-list" id="notif-list"></div>
         </div>
       </div>`;
@@ -682,6 +706,84 @@
     $$('#nav a').forEach((a) => a.addEventListener('click', closeNav));
     $('#logout-btn').addEventListener('click', logout);
     wireNotifications();
+    wireGlobalSearch();
+  }
+
+  // ---------- 全局搜索（会议 / 待办 / 会议室，首键触发懒加载） ----------
+  const gsState = { loaded: false, reservations: [], tasks: [], rooms: [], timer: null };
+
+  async function gsEnsure() {
+    if (gsState.loaded) return;
+    const [r, t, rm] = await Promise.all([
+      api('/reservations?scope=mine').catch(() => ({ items: [] })),
+      api('/quadrant/tasks').catch(() => ({ items: [] })),
+      api('/rooms').catch(() => ({ rooms: [] })),
+    ]);
+    gsState.reservations = r.items || [];
+    gsState.tasks = t.items || [];
+    gsState.rooms = rm.rooms || [];
+    gsState.loaded = true;
+  }
+
+  function gsRenderResults(q) {
+    const box = $('#gs-results');
+    if (!box) return;
+    const kw = (q || '').trim().toLowerCase();
+    const inText = (s) => String(s || '').toLowerCase().includes(kw);
+    const rows = [];
+    if (kw) {
+      gsState.reservations
+        .filter((x) => inText(x.title) || inText(x.roomName) || inText(x.userName))
+        .slice(0, 6)
+        .forEach((x) => rows.push({ icon: '📅', title: x.title, sub: `会议 · ${x.roomName} ${x.date} ${x.startTime}`, href: `#/book?reservation=${x.id}` }));
+      gsState.tasks
+        .filter((x) => !x.done && (inText(x.title) || inText(x.note)))
+        .slice(0, 6)
+        .forEach((x) => rows.push({ icon: '✓', title: x.title, sub: `待办 · ${x.note || '四象限'}`, href: '#/quadrant' }));
+      gsState.rooms
+        .filter((x) => inText(x.name) || inText(x.location))
+        .slice(0, 6)
+        .forEach((x) => rows.push({ icon: '🚪', title: x.name, sub: `会议室 · ${x.location || '未填位置'}`, href: '#/book' }));
+    }
+    if (!rows.length) {
+      box.hidden = true;
+      box.innerHTML = '';
+      return;
+    }
+    box.innerHTML = rows.map((r) => `
+      <div class="gs-row" data-href="${esc(r.href)}">
+        <span class="gs-icon">${r.icon}</span>
+        <div class="gs-main"><div class="gs-title">${esc(r.title)}</div><div class="gs-sub">${esc(r.sub)}</div></div>
+      </div>`).join('');
+    box.hidden = false;
+  }
+
+  function wireGlobalSearch() {
+    const input = $('#global-search-input');
+    const box = $('#gs-results');
+    if (!input || !box) return;
+    input.addEventListener('input', () => {
+      clearTimeout(gsState.timer);
+      gsState.timer = setTimeout(async () => {
+        await gsEnsure();
+        gsRenderResults(input.value);
+      }, 220);
+    });
+    box.addEventListener('click', (e) => {
+      const row = e.target.closest('.gs-row');
+      if (!row) return;
+      location.hash = row.dataset.href;
+      box.hidden = true;
+      input.value = '';
+      const shell = $('#app-shell');
+      if (shell) shell.classList.remove('nav-open');
+    });
+    document.addEventListener('click', (e) => {
+      if (!e.target.closest('.global-search')) box.hidden = true;
+    });
+    input.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') { box.hidden = true; input.blur(); }
+    });
   }
 
   function currentRoute() {

@@ -328,13 +328,21 @@ function promoteWaitlist(roomId) {
   return promoted;
 }
 
-function listReservations({ date, roomId, status, scope, userId }) {
+function listReservations({ date, dateFrom, dateTo, roomId, status, scope, userId }) {
   const where = [];
   const params = [];
   if (time.isValidDateStr(date)) {
     const { start } = time.dayRangeOf(date);
     where.push('r.start_at >= ? AND r.start_at < ?');
     params.push(start, start + time.DAY_MS);
+  }
+  if (time.isValidDateStr(dateFrom)) {
+    where.push('r.start_at >= ?');
+    params.push(time.dayStart(dateFrom));
+  }
+  if (time.isValidDateStr(dateTo)) {
+    where.push('r.start_at < ?');
+    params.push(time.dayStart(dateTo) + time.DAY_MS);
   }
   if (roomId) {
     where.push('r.room_id = ?');

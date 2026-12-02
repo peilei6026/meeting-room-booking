@@ -31,9 +31,15 @@ router.get('/', requireActive, (req, res, next) => {
       throw forbidden('无权查看全部预订');
     }
     const date = req.query.date || '';
+    const dateFrom = req.query.dateFrom || '';
+    const dateTo = req.query.dateTo || '';
     if (date && !time.isValidDateStr(date)) throw badRequest('日期格式不正确');
+    if (dateFrom && !time.isValidDateStr(dateFrom)) throw badRequest('开始日期格式不正确');
+    if (dateTo && !time.isValidDateStr(dateTo)) throw badRequest('结束日期格式不正确');
     const items = listReservations({
       date,
+      dateFrom,
+      dateTo,
       roomId: req.query.roomId ? Number(req.query.roomId) : null,
       status: req.query.status || '',
       scope,

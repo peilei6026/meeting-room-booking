@@ -49,6 +49,8 @@ function nowMinutes() {
 
 const can = (me, perm) => Boolean(me && Array.isArray(me.permissions) && me.permissions.includes(perm));
 
+const COMMON_TITLES = ['产品周会', '部门例会', '项目评审', '面试', '培训', '客户接待', '头脑风暴', '汇报答辩', '复盘会', '协调沟通'];
+
 const PREF_KEY = 'mrb-booking-pref';
 function readPref() {
   try { return JSON.parse(localStorage.getItem(PREF_KEY)) || {}; } catch { return {}; }
@@ -241,7 +243,10 @@ function BookingModal({ data, opts, onClose, onDone }) {
             </div>
             <div className="field">
               <label>会议主题 <span style={{ color: 'var(--danger)' }}>*</span></label>
-              <input className="input" maxLength={60} placeholder="如：产品周会" value={title} onChange={(e) => setTitle(e.target.value)} />
+              <input className="input" maxLength={60} list="common-titles" placeholder="如：产品周会" value={title} onChange={(e) => setTitle(e.target.value)} />
+              <datalist id="common-titles">
+                {COMMON_TITLES.map((t) => <option key={t} value={t} />)}
+              </datalist>
             </div>
             <div className="field">
               <label>参会人数</label>
@@ -505,13 +510,24 @@ function BookingPage() {
   const [busyTpl, setBusyTpl] = useState(0);
   const [tplSuggest, setTplSuggest] = useState(null);
   const [mineKw, setMineKw] = useState('');
+  const [myAll, setMyAll] = useState([]);
+  const [mineStatus, setMineStatus] = useState('all');
+  const [fromDate, setFromDate] = useState('');
+  const [toDate, setToDate] = useState('');
 
   useEffect(() => {
     let alive = true;
     api('/auth/me').then((d) => { if (alive) setMe(d.user); }).catch(() => {});
     loadTemplates();
+    loadMine();
     return () => { alive = false; };
   }, []);
+
+  function loadMine() {
+    api('/reservations?scope=mine')
+      .then((d) => setMyAll(d.items || []))
+      .catch(() => {});
+  }
 
   function loadTemplates() {
     api('/templates')
@@ -577,6 +593,7 @@ function BookingPage() {
 
   function reload() {
     api(`/reservations/grid?date=${date}`).then(setGrid).catch((err) => toast(err.message, 'error'));
+    loadMine();
   }
 
   async function openDetail(id) {
@@ -626,7 +643,13 @@ function BookingPage() {
   }
 
   if (failed) {
-    return <div className="empty"><strong>加载失败</strong>{failed}</div>;
+    return (
+      <div className="empty">
+        <strong>加载失败</strong>
+        <span>{failed}</span>
+        <button className="btn btn-sm btn-primary" type="button" onClick={reload}>重试</button>
+      </div>
+    );
   }
   if (!grid) return <div className="empty">正在加载…</div>;
 
@@ -642,11 +665,50 @@ function BookingPage() {
   const gridLines = [];
   for (let m = winStart + slot; m < winEnd; m += slot) gridLines.push(m);
 
+  const nowTs = grid.now || Date.now();
+  function statusKey(r) {
+    if (r.status === 'cancelled') return 'cancelled';
+    if (r.endAt < nowTs) return 'ended';
+    return r.status;
+  }
   const mineKwTrim = mineKw.trim().toLowerCase();
-  const mine = (grid.myReservations || [])
-    .filter((r) => r.endAt >= grid.now)
+  const mine = myAll
+    .filter((r) => mineStatus === 'all' || statusKey(r) === mineStatus)
+    .filter((r) => !fromDate || r.date >= fromDate)
+    .filter((r) => !toDate || r.date <= toDate)
     .filter((r) => !mineKwTrim || `${r.title}${r.roomName}${r.userName || ''}`.toLowerCase().includes(mineKwTrim))
     .sort((a, b) => a.startAt - b.startAt);
+
+  const STATUS_TABS = [
+    { id: 'all', label: '全部' },
+    { id: 'confirmed', label: '已确认' },
+    { id: 'waitlist', label: '候补' },
+    { id: 'ended', label: '已结束' },
+    { id: 'cancelled', label: '已取消' },
+  ];
+
+  function exportCsv() {
+    if (!mine.length) { toast('当前筛选下没有可导出的预订', 'warn'); return; }
+    const header = ['日期', '开始', '结束', '会议室', '位置', '主题', '预订人', '人数', '状态', '备注'];
+    const statusLabel = (r) => ({ confirmed: '已确认', waitlist: '候补', cancelled: '已取消', ended: '已结束' }[statusKey(r)] || r.status);
+    const esc = (v) => `"${String(v == null ? '' : v).replace(/"/g, '""')}"`;
+    const rows = mine.map((r) => [
+      r.date, r.startTime, r.endTime, r.roomName, r.roomLocation || '', r.title,
+      r.userName || '', r.attendees || 0, statusLabel(r), r.note || '',
+    ].map(esc).join(','));
+    // 开头 ﻿ 为 UTF-8 BOM，保证 Excel 打开中文不乱码
+    const csv = '\uFEFF' + header.join(',') + '\n' + rows.join('\n');
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `我的预订-${todayStr()}.csv`;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+    toast(`已导出 ${mine.length} 条预订`, 'success');
+  }
 
   function roomStatus(room) {
     const conf = (room.reservations || []).filter((r) => r.status === 'confirmed');
@@ -856,37 +918,61 @@ function BookingPage() {
         <div className="card-head">
           <div>
             <div className="card-title">我的预订</div>
-            <div className="card-sub">即将开始与候补中的预订</div>
+            <div className="card-sub">按状态、日期范围和关键词筛选，可导出 CSV</div>
           </div>
           <span className="badge badge-gray">{mine.length} 条</span>
         </div>
-        <div className="filter-bar" style={{ margin: '0 0 12px' }}>
+        <div className="filter-bar" style={{ margin: '0 0 12px', flexWrap: 'wrap', gap: '10px' }}>
+          <div className="chip-row" style={{ flexBasis: '100%' }}>
+            {STATUS_TABS.map((t) => (
+              <button key={t.id} type="button" className={`chip${mineStatus === t.id ? ' is-on' : ''}`} onClick={() => setMineStatus(t.id)}>
+                {t.label}
+              </button>
+            ))}
+          </div>
+          <div className="field grow" style={{ minWidth: 150 }}>
+            <input className="input" type="date" value={fromDate} onChange={(e) => setFromDate(e.target.value)} aria-label="开始日期" />
+          </div>
+          <div className="field grow" style={{ minWidth: 150 }}>
+            <input className="input" type="date" value={toDate} onChange={(e) => setToDate(e.target.value)} aria-label="结束日期" />
+          </div>
           <div className="field grow">
             <input className="input" placeholder="搜索主题 / 会议室 / 预订人" value={mineKw} onChange={(e) => setMineKw(e.target.value)} />
           </div>
+          <button className="btn btn-sm btn-ghost" type="button" onClick={exportCsv}>导出 CSV</button>
         </div>
         <div className="mine-list">
-          {mine.length ? mine.map((r) => (
-            <div className="mine-item" key={r.id}>
-              <div className="mine-time">
-                {r.date === todayStr() ? '今天' : r.date.slice(5)}<br />{r.startTime}–{r.endTime}
-              </div>
-              <div className="mine-main">
-                <div className="mine-title">{r.title}</div>
-                <div className="mine-sub">
-                  {r.roomName} · {r.roomLocation || ''}{r.attendees ? ` · ${r.attendees} 人` : ''}
+          {mine.length ? mine.map((r) => {
+            const sk = statusKey(r);
+            const badge = sk === 'waitlist'
+              ? <span className="badge badge-amber">候补第 {r.queuePosition} 位</span>
+              : sk === 'cancelled'
+                ? <span className="badge badge-gray">已取消</span>
+                : sk === 'ended'
+                  ? <span className="badge badge-gray">已结束</span>
+                  : <span className="badge badge-teal">已确认</span>;
+            return (
+              <div className="mine-item" key={r.id}>
+                <div className="mine-time">
+                  {r.date === todayStr() ? '今天' : r.date.slice(5)}<br />{r.startTime}–{r.endTime}
                 </div>
+                <div className="mine-main">
+                  <div className="mine-title">{r.title}</div>
+                  <div className="mine-sub">
+                    {r.roomName} · {r.roomLocation || ''}{r.attendees ? ` · ${r.attendees} 人` : ''}
+                  </div>
+                </div>
+                {badge}
+                {sk !== 'cancelled' ? (
+                  <div className="row-actions">
+                    <button className="btn btn-sm" type="button" onClick={() => setBooking({ date: r.date, roomId: r.roomId, reservation: r })}>修改</button>
+                    <button className="btn btn-sm btn-danger" type="button" onClick={() => setCancelTarget(r)}>取消</button>
+                  </div>
+                ) : null}
               </div>
-              {r.status === 'waitlist'
-                ? <span className="badge badge-amber">候补第 {r.queuePosition} 位</span>
-                : <span className="badge badge-teal">已确认</span>}
-              <div className="row-actions">
-                <button className="btn btn-sm" type="button" onClick={() => setBooking({ date: r.date, roomId: r.roomId, reservation: r })}>修改</button>
-                <button className="btn btn-sm btn-danger" type="button" onClick={() => setCancelTarget(r)}>取消</button>
-              </div>
-            </div>
-          )) : (
-            <div className="empty"><strong>暂无即将开始的预订</strong>点击上方时间轴空白处即可快速预订</div>
+            );
+          }) : (
+            <div className="empty"><strong>没有符合条件的预订</strong>调整筛选条件，或点击上方时间轴空白处快速预订</div>
           )}
         </div>
       </div>

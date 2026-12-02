@@ -52,6 +52,14 @@ function endHint(item, now) {
   return `${Math.floor(m / 60)} 小时前结束`;
 }
 
+function weekRange(today) {
+  const [y, m, d] = today.split('-').map(Number);
+  const dt = new Date(Date.UTC(y, m - 1, d, 12, 0, 0));
+  const dow = (dt.getUTCDay() + 6) % 7; // 周一为 0
+  const start = dt.getTime() - dow * 86400000;
+  return { start, end: start + 7 * 86400000 };
+}
+
 function dueText(ts) {
   const d = new Date(Number(ts) + 8 * 3600 * 1000);
   return `${d.getUTCMonth() + 1} 月 ${d.getUTCDate()} 日`;
@@ -112,6 +120,8 @@ function TodayPage() {
   const today = todayStr();
   const [me, setMe] = useState(null);
   const [meetings, setMeetings] = useState([]);
+  const [rooms, setRooms] = useState([]);
+  const [mineList, setMineList] = useState([]);
   const [tasks, setTasks] = useState([]);
   const [dayTasks, setDayTasks] = useState([]);
   const [templates, setTemplates] = useState([]);
@@ -125,14 +135,17 @@ function TodayPage() {
     setLoading(true);
     setFailed('');
     Promise.all([
-      api(`/reservations/grid?date=${today}`).then((d) => d.myReservations || []),
+      api(`/reservations/grid?date=${today}`),
       api('/quadrant/tasks').then((d) => d.items || []),
       api('/templates').then((d) => d.items || []).catch(() => []),
       api(`/calendar/tasks?date=${today}`).then((d) => d.items || []).catch(() => []),
       api('/auth/me').then((d) => d.user).catch(() => null),
+      api('/reservations?scope=mine').then((d) => d.items || []).catch(() => []),
     ])
-      .then(([mine, allTasks, tpls, days, user]) => {
-        setMeetings(mine.filter((r) => r.date === today && r.status !== 'cancelled'));
+      .then(([gridD, allTasks, tpls, days, user, mine]) => {
+        setMeetings((gridD.myReservations || []).filter((r) => r.date === today && r.status !== 'cancelled'));
+        setRooms(gridD.rooms || []);
+        setMineList(mine);
         setTasks(allTasks.filter((t) => !t.done));
         setDayTasks(days.filter((t) => !t.done));
         setTemplates(tpls);
@@ -218,6 +231,11 @@ function TodayPage() {
       && Number(t.dueAt) < todayStart + 7 * 86400000)
     .sort((a, b) => Number(a.dueAt) - Number(b.dueAt))
     .slice(0, 4);
+  const overdueCount = tasks.filter((t) => t.dueAt && Number(t.dueAt) < todayStart).length;
+  const week = weekRange(today);
+  const weekCount = mineList.filter((r) => r.startAt >= week.start && r.startAt < week.end && r.status !== 'cancelled').length;
+  const busyNow = rooms.filter((rm) => (rm.reservations || []).some((x) => x.status === 'confirmed' && x.startAt <= now && x.endAt > now)).length;
+  const freeNow = rooms.length - busyNow;
 
   const agendaAllDay = [
     ...dayTasks.map((t) => ({ kind: 'todo', id: t.id, title: t.title, note: t.note })),
@@ -241,20 +259,26 @@ function TodayPage() {
         </div>
       </header>
 
-      {failed ? <div className="empty"><strong>加载失败</strong><span>{failed}</span></div> : null}
+      {failed ? (
+        <div className="empty">
+          <strong>加载失败</strong>
+          <span>{failed}</span>
+          <button className="btn btn-sm btn-primary" type="button" onClick={load}>重试</button>
+        </div>
+      ) : null}
 
       {loading ? (
         <div className="empty">正在汇总今天…</div>
       ) : (
         <>
           <div className="tdy-stats">
-            <Stat num={confirmed.length} label="今日会议" sub={current ? '有一场正在进行' : next ? `下一场 ${next.startTime} · ${next.roomName}` : '今天没有会了'} />
-            <Stat num={sortedTasks.length} label="今日到期的事" sub={sortedTasks.some((t) => Number(t.dueAt) < todayStart) ? '含已逾期，优先处理'
+            <Stat num={confirmed.length} label="今日会议" sub={current ? `进行中 · 空闲 ${freeNow} 间` : next ? `下一场 ${next.startTime} · 空闲 ${freeNow} 间` : `空闲 ${freeNow} 间`} />
+            <Stat num={sortedTasks.length} label="今日到期的事" sub={overdueCount ? `已逾期 ${overdueCount} 项，优先处理`
               : upcoming.length ? `本周稍后还有 ${upcoming.length} 项`
                 : tasks.length ? `另有 ${Math.max(0, tasks.length - sortedTasks.length)} 项没定日期`
-                  : '今天没有到期任务'} tone={sortedTasks.length ? 'is-warn' : ''} />
+                  : '今天没有到期任务'} tone={overdueCount ? 'is-warn' : ''} />
             <Stat num={waiting.length} label="候补中的会" sub={waiting.length ? '等有人取消才能转正' : '没有被占满的预订'} />
-            <Stat num={templates.length} label="常用例会" sub={templates.length ? '可一键订下一次' : '在预订页把常用会议存为例会'} />
+            <Stat num={weekCount} label="本周场次" sub={weekCount ? '本周已订的会议' : '本周还没有预订会议'} />
           </div>
 
           <section className="card tdy-agenda">

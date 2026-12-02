@@ -360,7 +360,7 @@
 
   // ---------- 主框架 ----------
   function navItems() {
-    const items = [{ key: 'book', label: '预订' }];
+    const items = [{ key: 'book', label: '预订' }, { key: 'quadrant', label: '四象限' }];
     if (can('room:read') || can('room:create') || can('room:update')) items.push({ key: 'rooms', label: '会议室' });
     if (can('user:read')) items.push({ key: 'users', label: '用户' });
     if (can('role:read')) items.push({ key: 'roles', label: '角色' });
@@ -421,8 +421,11 @@
       return;
     }
     state.route = route;
+    const view = $('#view');
+    if (view) view.style.maxWidth = route === 'quadrant' ? '1560px' : '';
     $$('#nav a').forEach((a) => a.classList.toggle('active', a.dataset.route === route));
     if (route === 'book') renderBook();
+    else if (route === 'quadrant') renderQuadrant();
     else if (route === 'rooms') renderRooms();
     else if (route === 'users') renderUsers();
     else if (route === 'roles') renderRoles();
@@ -432,6 +435,164 @@
 
   function loadingView() {
     $('#view').innerHTML = '<div class="empty">正在加载…</div>';
+  }
+
+  // ---------- 四象限工作法 ----------
+  const QUADRANTS = [
+    { id: 1, title: '重要且紧急', hint: '立刻处理', tone: 'q1' },
+    { id: 2, title: '重要不紧急', hint: '安排整块时间', tone: 'q2' },
+    { id: 3, title: '紧急不重要', hint: '快速处理或委托', tone: 'q3' },
+    { id: 4, title: '不重要不紧急', hint: '尽量少做', tone: 'q4' },
+  ];
+
+  function quadrantTitle(id) {
+    const q = QUADRANTS.find((item) => item.id === Number(id));
+    return q ? q.title : '';
+  }
+
+  function quadrantCard(task) {
+    const done = task.done;
+    return `
+        <article class="qt-card${done ? ' is-done' : ''}" draggable="true" data-id="${task.id}">
+          <button class="qt-check" type="button" role="checkbox" aria-checked="${done}" aria-label="${done ? '标记为未完成' : '标记为完成'}" data-act="toggle"></button>
+          <div class="qt-main">
+            <div class="qt-title">${esc(task.title)}</div>
+            ${task.note ? `<div class="qt-note">${esc(task.note)}</div>` : ''}
+          </div>
+          <button class="qt-del" type="button" aria-label="删除任务" title="删除任务" data-act="del">×</button>
+        </article>`;
+  }
+
+  async function renderQuadrant() {
+    loadingView();
+    let items = [];
+    try {
+      const data = await api('/quadrant/tasks');
+      items = data.items || [];
+    } catch (err) {
+      $('#view').innerHTML = `<div class="empty"><strong>任务加载失败</strong>${esc(err.message)}</div>`;
+      return;
+    }
+    const pending = (qid) => items.filter((item) => item.quadrant === qid && !item.done).length;
+
+    $('#view').innerHTML = `
+      <div class="page-head">
+        <div>
+          <h1>四象限工作法</h1>
+          <p class="sub">按重要与紧急两个维度分工，先清空第一象限，再给第二象限留出整块时间</p>
+        </div>
+      </div>
+      <form class="qt-quick" id="qt-form">
+        <input class="input" id="qt-title" maxlength="80" placeholder="写下要做的事，回车加入所选象限" autocomplete="off" />
+        <select class="input qt-select" id="qt-quadrant" aria-label="选择象限">
+          ${QUADRANTS.map((q) => `<option value="${q.id}">${q.title}</option>`).join('')}
+        </select>
+        <button class="btn" type="submit">添加</button>
+      </form>
+      <div class="qt-board">
+        ${QUADRANTS.map((q) => `
+          <section class="qt-col" data-quadrant="${q.id}" aria-label="${q.title}">
+            <header class="qt-col-head">
+              <div class="qt-col-title"><span class="qt-dot ${q.tone}"></span>${q.title}<em>${pending(q.id)}</em></div>
+              <span class="qt-col-hint">${q.hint}</span>
+            </header>
+            <div class="qt-list" data-quadrant="${q.id}">
+              ${items.filter((item) => item.quadrant === q.id).map(quadrantCard).join('')}
+              ${items.some((item) => item.quadrant === q.id) ? '' : '<div class="qt-empty">把任务拖到这里</div>'}
+            </div>
+          </section>`).join('')}
+      </div>`;
+
+    const form = $('#qt-form');
+    const titleInput = $('#qt-title');
+    form.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const title = titleInput.value.trim();
+      if (!title) {
+        toast('先写下要做的事', 'error');
+        titleInput.focus();
+        return;
+      }
+      const quadrant = Number($('#qt-quadrant').value);
+      try {
+        await api('/quadrant/tasks', { method: 'POST', body: { title, quadrant } });
+        toast(`已加入「${quadrantTitle(quadrant)}」`, 'ok');
+        await renderQuadrant();
+        const nextInput = $('#qt-title');
+        if (nextInput) {
+          nextInput.value = '';
+          nextInput.focus();
+        }
+      } catch (err) {
+        toast(err.message, 'error');
+      }
+    });
+
+    $$('.qt-card').forEach((card) => {
+      card.addEventListener('click', async (e) => {
+        const act = e.target.closest('[data-act]');
+        if (!act) return;
+        const id = Number(card.dataset.id);
+        const task = items.find((item) => item.id === id);
+        if (!task) return;
+        if (act.dataset.act === 'toggle') {
+          try {
+            await api(`/quadrant/tasks/${id}`, { method: 'PATCH', body: { done: !task.done } });
+            await renderQuadrant();
+          } catch (err) {
+            toast(err.message, 'error');
+          }
+        } else if (act.dataset.act === 'del') {
+          try {
+            await api(`/quadrant/tasks/${id}`, { method: 'DELETE' });
+            toast('已删除任务', 'ok');
+            await renderQuadrant();
+          } catch (err) {
+            toast(err.message, 'error');
+          }
+        }
+      });
+
+      card.addEventListener('dragstart', (e) => {
+        card.classList.add('dragging');
+        if (e.dataTransfer) {
+          e.dataTransfer.effectAllowed = 'move';
+          e.dataTransfer.setData('text/plain', card.dataset.id);
+        }
+      });
+      card.addEventListener('dragend', () => {
+        card.classList.remove('dragging');
+        $$('.qt-list').forEach((list) => list.classList.remove('drop-target'));
+      });
+    });
+
+    $$('.qt-list').forEach((list) => {
+      const target = Number(list.dataset.quadrant);
+      list.addEventListener('dragover', (e) => {
+        e.preventDefault();
+        if (e.dataTransfer) e.dataTransfer.dropEffect = 'move';
+        list.classList.add('drop-target');
+      });
+      list.addEventListener('dragleave', (e) => {
+        if (!list.contains(e.relatedTarget)) list.classList.remove('drop-target');
+      });
+      list.addEventListener('drop', async (e) => {
+        e.preventDefault();
+        list.classList.remove('drop-target');
+        const raw = e.dataTransfer ? e.dataTransfer.getData('text/plain') : '';
+        const id = Number(raw);
+        if (!id) return;
+        const task = items.find((item) => item.id === id);
+        if (!task || task.quadrant === target) return;
+        try {
+          await api(`/quadrant/tasks/${id}`, { method: 'PATCH', body: { quadrant: target } });
+          toast(`已移动到「${quadrantTitle(target)}」`, 'ok');
+          await renderQuadrant();
+        } catch (err) {
+          toast(err.message, 'error');
+        }
+      });
+    });
   }
 
   // ---------- 预订页 ----------

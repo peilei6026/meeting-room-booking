@@ -133,6 +133,21 @@ CREATE TABLE IF NOT EXISTS app_migrations (
   id TEXT PRIMARY KEY,
   applied_at INTEGER NOT NULL
 );
+
+CREATE TABLE IF NOT EXISTS quadrant_tasks (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  title TEXT NOT NULL,
+  note TEXT NOT NULL DEFAULT '',
+  quadrant INTEGER NOT NULL DEFAULT 1,
+  done INTEGER NOT NULL DEFAULT 0,
+  due_at INTEGER,
+  sort_order REAL NOT NULL DEFAULT 0,
+  created_at INTEGER NOT NULL,
+  updated_at INTEGER NOT NULL,
+  completed_at INTEGER
+);
+CREATE INDEX IF NOT EXISTS idx_quadrant_user ON quadrant_tasks(user_id, quadrant, sort_order);
 `);
 
 // 兼容历史库：补上手机号 / 密码列（老库只有 open_id）

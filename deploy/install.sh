@@ -9,6 +9,10 @@ APP_DIR="${APP_DIR:-/opt/meeting}"
 SERVICE_USER="${SERVICE_USER:-meeting}"
 SRC_DIR="$(cd "$(dirname "$0")/.." && pwd)"
 
+# 热部署开关：SKIP_INSTALL=1 跳过依赖安装，SKIP_RESTART=1 跳过重启
+SKIP_INSTALL="${SKIP_INSTALL:-0}"
+SKIP_RESTART="${SKIP_RESTART:-0}"
+
 if [[ $EUID -ne 0 ]]; then
   echo "请使用 root 运行：sudo bash deploy/install.sh" >&2
   exit 1
@@ -48,7 +52,9 @@ if [[ ! -f .env ]]; then
   echo "已生成 $APP_DIR/.env，请填写 FEISHU_APP_ID / FEISHU_APP_SECRET / AUDIT_OPEN_API_TOKEN，并设置 DEV_LOGIN=0"
 fi
 
-if ! npm install --omit=dev; then
+if [[ "$SKIP_INSTALL" == "1" ]]; then
+  echo "跳过依赖安装（SKIP_INSTALL=1）"
+elif ! npm install --omit=dev; then
   echo "生产依赖安装失败，尝试补齐原生模块构建工具后重试…" >&2
   apt-get update -y && apt-get install -y build-essential python3
   npm install --omit=dev
@@ -59,7 +65,11 @@ chown -R "$SERVICE_USER":"$SERVICE_USER" "$APP_DIR"
 install -m 644 deploy/meeting.service /etc/systemd/system/meeting.service
 systemctl daemon-reload
 systemctl enable meeting
-systemctl restart meeting
+if [[ "$SKIP_RESTART" == "1" ]]; then
+  echo "跳过重启（SKIP_RESTART=1），服务继续用当前进程提供"
+else
+  systemctl restart meeting
+fi
 
 echo
 echo "服务已启动："

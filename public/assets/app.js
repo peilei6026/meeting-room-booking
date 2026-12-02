@@ -81,8 +81,7 @@
     audit: { page: 1, pageSize: 20, total: 0, items: [], filters: defaultAuditFilters() },
   };
 
-  async function api(path, options) {
-    const opts = options || {};
+  async function apiOnce(path, opts) {
     const res = await fetch(`${BASE}/api${path}`, {
       method: opts.method || 'GET',
       credentials: 'same-origin',
@@ -105,6 +104,26 @@
       throw err;
     }
     return data;
+  }
+
+  // 服务重载的瞬间可能返回 502/503 或连接中断，幂等请求补一次，避免用户看到报错
+  async function api(path, options) {
+    const opts = options || {};
+    const method = opts.method || 'GET';
+    let retried = false;
+    for (;;) {
+      try {
+        return await apiOnce(path, opts);
+      } catch (err) {
+        const transient = !err.status || err.status >= 502;
+        if (method === 'GET' && transient && !retried) {
+          retried = true;
+          await new Promise((r) => setTimeout(r, 350));
+          continue;
+        }
+        throw err;
+      }
+    }
   }
 
   function toast(message, type) {

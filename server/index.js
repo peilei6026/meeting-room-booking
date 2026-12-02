@@ -31,7 +31,7 @@ app.use(`${config.basePath}/api`, (req, res, next) => {
 });
 
 app.get(`${config.basePath}/api/health`, (req, res) => {
-  res.json({ ok: true, time: Date.now(), timezone: config.timezone });
+  res.json({ ok: true, time: Date.now(), timezone: config.timezone, pid: process.pid });
 });
 
 app.use(`${config.basePath}/api/auth`, attachUser, require('./routes/auth'));
@@ -122,7 +122,7 @@ app.use((err, req, res, next) => {
 
 const { startBackupScheduler } = require('./boot-backup');
 const server = app.listen(config.port, config.host, () => {
-  console.log(`[meeting] 服务已启动: http://${config.host}:${config.port}${config.basePath}/`);
+  console.log(`[meeting] 服务已启动（pid ${process.pid}）: http://${config.host}:${config.port}${config.basePath}/`);
   console.log(`[meeting] 展示页: http://${config.host}:${config.port}${config.basePath}/display`);
   console.log(`[meeting] 数据文件: ${path.join(config.dataDir, 'meeting.db')}`);
   console.log(`[meeting] 模拟登录: ${config.devLogin ? '已开启' : '已关闭'}`);

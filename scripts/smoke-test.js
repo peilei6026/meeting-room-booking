@@ -1,7 +1,7 @@
 'use strict';
 
 /**
- * API 冒烟测试（需先在本地启动服务，且开启模拟登录）
+ * API 冒烟测试（需先在本地启动服务；用 SMOKE_PHONE / SMOKE_PASSWORD 指定管理员账号）
  * 用法: node scripts/smoke-test.js [http://127.0.0.1:8787/meeting]
  */
 
@@ -49,8 +49,10 @@ function todayStr() {
   const health = await call('/health');
   assert(health.status === 200 && health.data.ok, '健康检查');
 
-  const login = await call('/auth/dev-login', { method: 'POST', body: { openId: 'dev_super' } });
-  assert(login.status === 200 && login.data.user, '模拟登录（超级管理员）', JSON.stringify(login.data));
+  const phone = process.env.SMOKE_PHONE || '13065281658';
+  const password = process.env.SMOKE_PASSWORD || '281658';
+  const login = await call('/auth/login', { method: 'POST', body: { phone, password } });
+  assert(login.status === 200 && login.data.user, `手机号登录（超级管理员 ${phone}）`, JSON.stringify(login.data));
 
   const me = await call('/auth/me');
   assert(me.status === 200 && me.data.user.permissions.includes('settings:update'), '获取当前用户与权限');

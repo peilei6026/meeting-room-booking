@@ -13,6 +13,7 @@ router.get('/me', (req, res) => {
   res.json({
     user: auth.describeUser(req.user),
     devLogin: config.devLogin,
+    phoneLoginOnly: config.phoneLoginOnly,
     basePath: config.basePath,
     feishuEnabled: Boolean(config.feishu.appId && config.feishu.appSecret),
     displayPath: `${config.basePath}/display`,
@@ -52,6 +53,15 @@ router.get('/feishu/callback', async (req, res, next) => {
       error: err.message, source: 'web',
     });
     return failRedirect(err.message || '飞书登录失败');
+  }
+});
+
+router.post('/login', (req, res, next) => {
+  try {
+    const user = auth.passwordLogin(req.body || {}, req, res);
+    res.json({ user: auth.describeUser(user) });
+  } catch (err) {
+    next(err);
   }
 });
 

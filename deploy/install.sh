@@ -48,7 +48,11 @@ if [[ ! -f .env ]]; then
   echo "已生成 $APP_DIR/.env，请填写 FEISHU_APP_ID / FEISHU_APP_SECRET / AUDIT_OPEN_API_TOKEN，并设置 DEV_LOGIN=0"
 fi
 
-npm install --omit=dev
+if ! npm install --omit=dev; then
+  echo "生产依赖安装失败，尝试补齐原生模块构建工具后重试…" >&2
+  apt-get update -y && apt-get install -y build-essential python3
+  npm install --omit=dev
+fi
 
 chown -R "$SERVICE_USER":"$SERVICE_USER" "$APP_DIR"
 

@@ -5,7 +5,8 @@ const config = require('./config');
 const { db } = require('./db');
 const { buildUserPermissions, rolePermissionList } = require('./permissions');
 const { ApiError, badRequest } = require('./errors');
-const { audit } = require('./audit');
+const { audit, clientIp } = require('./audit');
+const { verifyPassword, isPhone } = require('./password');
 
 const COOKIE_NAME = 'meeting_session';
 const COOKIE_PATH = config.basePath || '/';
@@ -23,6 +24,11 @@ const stmtUserByOpenId = db.prepare(`
   SELECT u.*, r.code AS role_code, r.name AS role_name
   FROM users u LEFT JOIN roles r ON r.id = u.role_id
   WHERE u.open_id = ?
+`);
+const stmtUserByPhone = db.prepare(`
+  SELECT u.*, r.code AS role_code, r.name AS role_name
+  FROM users u LEFT JOIN roles r ON r.id = u.role_id
+  WHERE u.phone = ?
 `);
 
 function parseCookies(header) {
@@ -213,6 +219,36 @@ async function fetchFeishuUser(accessToken) {
   return data.data;
 }
 
+/** 首次部署引导：库里还没有在用的超级管理员时，允许第一位真实登录用户自举为超管 */
+function bootstrapAdminRoleId() {
+  if (!config.bootstrapFirstAdmin) return null;
+  const activeAdmins = db.prepare(`
+    SELECT COUNT(*) AS c
+    FROM users u JOIN roles r ON r.id = u.role_id
+    WHERE r.code = 'super_admin' AND u.status = 'active'
+  `).get().c;
+  if (activeAdmins > 0) return null;
+  const role = db.prepare("SELECT id FROM roles WHERE code = 'super_admin'").get();
+  return role ? role.id : null;
+}
+
+function writeBootstrapAudit(user, roleId, now) {
+  db.prepare(`
+    INSERT INTO audit_logs
+      (at, actor_name, actor_open_id, actor_role, module, action,
+       target_type, target_id, target_label, before_json, after_json, ip, source, result, error)
+    VALUES (?, ?, ?, ?, 'auth', 'bootstrap_admin', 'user', ?, ?, NULL, ?, '', 'system', 'success', '')
+  `).run(
+    now,
+    '系统引导',
+    user.open_id || '',
+    '系统',
+    String(user.id),
+    user.name,
+    JSON.stringify({ roleId, reason: '首次登录自动提权：库中无在用的超级管理员' }),
+  );
+}
+
 function upsertFeishuUser(profile) {
   const openId = profile.open_id || profile.union_id;
   if (!openId) throw new ApiError(502, 'FEISHU_USERINFO_FAILED', '飞书返回的用户信息缺少 open_id');
@@ -227,11 +263,79 @@ function upsertFeishuUser(profile) {
     `).run(name, avatar, email, now, existing.id);
     return reloadUser(existing.id);
   }
+  const bootstrapRoleId = bootstrapAdminRoleId();
   const info = db.prepare(`
     INSERT INTO users (open_id, name, avatar_url, email, department, role_id, status, created_at, last_login_at)
-    VALUES (?, ?, ?, ?, '', NULL, 'pending', ?, ?)
-  `).run(openId, name, avatar, email, now, now);
-  return reloadUser(info.lastInsertRowid);
+    VALUES (?, ?, ?, ?, '', ?, ?, ?, ?)
+  `).run(
+    openId, name, avatar, email,
+    bootstrapRoleId,
+    bootstrapRoleId ? 'active' : 'pending',
+    now, now,
+  );
+  const user = reloadUser(info.lastInsertRowid);
+  if (bootstrapRoleId) writeBootstrapAudit(user, bootstrapRoleId, now);
+  return user;
+}
+
+/** 手机号 + 密码登录（不依赖飞书） */
+const loginFailures = new Map();
+const MAX_LOGIN_FAILS = 5;
+const LOGIN_FAIL_WINDOW_MS = 15 * 60 * 1000;
+
+function assertLoginAllowed(key) {
+  const now = Date.now();
+  const record = loginFailures.get(key);
+  if (!record || now > record.resetAt) return;
+  if (record.count >= MAX_LOGIN_FAILS) {
+    const waitMin = Math.max(1, Math.ceil((record.resetAt - now) / 60000));
+    throw new ApiError(429, 'TOO_MANY_ATTEMPTS', `密码错误次数过多，请 ${waitMin} 分钟后再试`);
+  }
+}
+
+function recordLoginFailure(key) {
+  const now = Date.now();
+  const record = loginFailures.get(key);
+  if (!record || now > record.resetAt) {
+    loginFailures.set(key, { count: 1, resetAt: now + LOGIN_FAIL_WINDOW_MS });
+  } else {
+    record.count += 1;
+  }
+}
+
+function passwordLogin(payload, req, res) {
+  const phone = String((payload && payload.phone) || '').trim();
+  const password = String((payload && payload.password) || '');
+  if (!isPhone(phone)) throw badRequest('请输入正确的手机号');
+  if (!password) throw badRequest('请输入密码');
+
+  const throttleKey = `${clientIp(req)}|${phone}`;
+  assertLoginAllowed(throttleKey);
+
+  const user = stmtUserByPhone.get(phone);
+  if (!user || !verifyPassword(password, user.password_hash)) {
+    recordLoginFailure(throttleKey);
+    audit(req, {
+      module: 'auth', action: 'login', targetType: 'user', result: 'fail',
+      actorName: phone, actorOpenId: phone, error: '手机号或密码错误', source: 'web',
+    });
+    throw new ApiError(401, 'LOGIN_FAILED', '手机号或密码错误');
+  }
+  if (user.status === 'disabled') {
+    audit(req, {
+      module: 'auth', action: 'login', targetType: 'user', targetId: user.id,
+      targetLabel: user.name, actorName: user.name, actorOpenId: user.phone || '',
+      result: 'fail', error: '账号已停用', source: 'web',
+    });
+    throw new ApiError(403, 'ACCOUNT_DISABLED', '账号已停用，请联系管理员');
+  }
+
+  loginFailures.delete(throttleKey);
+  createSession(user.id, req, res);
+  db.prepare('UPDATE users SET last_login_at = ? WHERE id = ?').run(Date.now(), user.id);
+  const current = reloadUser(user.id);
+  auditLogin(req, current, 'success');
+  return current;
 }
 
 function listDevUsers() {
@@ -288,5 +392,6 @@ module.exports = {
   upsertFeishuUser,
   listDevUsers,
   devLoginAs,
+  passwordLogin,
   rolePermissionList,
 };

@@ -5,6 +5,7 @@ const { db } = require('../db');
 const { requirePermission } = require('../permissions');
 const { badRequest, notFound, conflict } = require('../errors');
 const { audit, auditFailure } = require('../audit');
+const { hashPassword, isPhone } = require('../password');
 
 const router = express.Router();
 
@@ -12,6 +13,8 @@ function serializeUser(row) {
   return {
     id: row.id,
     name: row.name,
+    phone: row.phone || '',
+    hasPassword: Boolean(row.password_hash),
     openId: row.open_id || '',
     email: row.email || '',
     department: row.department || '',
@@ -57,6 +60,15 @@ router.post('/', requirePermission('user:create'), (req, res, next) => {
     const body = req.body || {};
     const name = String(body.name || '').trim();
     if (!name) throw badRequest('请填写用户姓名');
+    const phone = String(body.phone || '').trim();
+    if (!phone) throw badRequest('请填写登录手机号');
+    if (!isPhone(phone)) throw badRequest('手机号格式不正确');
+    if (db.prepare('SELECT id FROM users WHERE phone = ?').get(phone)) {
+      throw conflict('该手机号已存在');
+    }
+    const password = String(body.password || '').trim();
+    if (!password) throw badRequest('请设置登录密码');
+    if (password.length < 6) throw badRequest('密码至少 6 位');
     const openId = String(body.openId || '').trim();
     if (openId) {
       const exists = db.prepare('SELECT id FROM users WHERE open_id = ?').get(openId);
@@ -66,10 +78,12 @@ router.post('/', requirePermission('user:create'), (req, res, next) => {
     const status = body.status === 'disabled' ? 'disabled' : (roleId ? 'active' : 'pending');
     const now = Date.now();
     const info = db.prepare(`
-      INSERT INTO users (open_id, name, avatar_url, email, department, role_id, status, created_at)
-      VALUES (?, ?, '', ?, ?, ?, ?, ?)
+      INSERT INTO users (open_id, phone, password_hash, name, avatar_url, email, department, role_id, status, created_at)
+      VALUES (?, ?, ?, ?, '', ?, ?, ?, ?, ?)
     `).run(
       openId || null,
+      phone,
+      hashPassword(password),
       name.slice(0, 40),
       String(body.email || '').slice(0, 100),
       String(body.department || '').slice(0, 60),
@@ -108,16 +122,31 @@ router.put('/:id', requirePermission('user:update'), (req, res, next) => {
     if (roleId && status === 'pending') status = 'active';
     if (!roleId && status === 'active') status = 'pending';
 
-    db.prepare(`
-      UPDATE users SET name = ?, email = ?, department = ?, role_id = ?, status = ? WHERE id = ?
-    `).run(
+    const phone = body.phone === undefined ? (existing.phone || '') : String(body.phone).trim();
+    if (!phone) throw badRequest('登录手机号不能为空');
+    if (!isPhone(phone)) throw badRequest('手机号格式不正确');
+    if (phone !== (existing.phone || '') && db.prepare('SELECT id FROM users WHERE phone = ?').get(phone)) {
+      throw conflict('该手机号已被其他账号使用');
+    }
+    const newPassword = body.password === undefined ? '' : String(body.password).trim();
+    if (newPassword && newPassword.length < 6) throw badRequest('密码至少 6 位');
+
+    const fields = ['name = ?', 'phone = ?', 'email = ?', 'department = ?', 'role_id = ?', 'status = ?'];
+    const values = [
       name.slice(0, 40),
+      phone,
       body.email === undefined ? existing.email : String(body.email).slice(0, 100),
       body.department === undefined ? existing.department : String(body.department).slice(0, 60),
       roleId,
       status,
-      id,
-    );
+    ];
+    if (newPassword) {
+      fields.push('password_hash = ?');
+      values.push(hashPassword(newPassword));
+    }
+    values.push(id);
+    db.prepare(`UPDATE users SET ${fields.join(', ')} WHERE id = ?`).run(...values);
+
     const user = serializeUser(loadUser(id));
     audit(req, {
       ...meta,

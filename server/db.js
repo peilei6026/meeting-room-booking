@@ -4,6 +4,7 @@ const fs = require('fs');
 const path = require('path');
 const Database = require('better-sqlite3');
 const config = require('./config');
+const { hashPassword } = require('./password');
 
 fs.mkdirSync(config.dataDir, { recursive: true });
 const dbFile = path.join(config.dataDir, 'meeting.db');
@@ -51,6 +52,8 @@ CREATE TABLE IF NOT EXISTS role_permissions (
 CREATE TABLE IF NOT EXISTS users (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   open_id TEXT UNIQUE,
+  phone TEXT,
+  password_hash TEXT,
   name TEXT NOT NULL,
   avatar_url TEXT NOT NULL DEFAULT '',
   email TEXT NOT NULL DEFAULT '',
@@ -131,6 +134,12 @@ CREATE TABLE IF NOT EXISTS app_migrations (
   applied_at INTEGER NOT NULL
 );
 `);
+
+// 兼容历史库：补上手机号 / 密码列（老库只有 open_id）
+const userColumns = db.prepare('PRAGMA table_info(users)').all().map((c) => c.name);
+if (!userColumns.includes('phone')) db.exec('ALTER TABLE users ADD COLUMN phone TEXT');
+if (!userColumns.includes('password_hash')) db.exec('ALTER TABLE users ADD COLUMN password_hash TEXT');
+db.exec('CREATE UNIQUE INDEX IF NOT EXISTS idx_users_phone ON users(phone) WHERE phone IS NOT NULL');
 
 const DEFAULT_SETTINGS = {
   slot_minutes: '30',
@@ -256,20 +265,85 @@ function seedDevData() {
     insertUser.run('dev_new', '赵新人', 'zhao@example.com', '市场部', null, 'pending', now);
   }
 
+}
+
+// 默认会议室（首次启动库中为空时预置；可用 .env 的 DEFAULT_ROOMS=JSON 数组覆盖）
+const DEFAULT_ROOMS = [
+  { name: '星辰会议室', location: '3F-301', capacity: 12, equipment: ['投影', '视频会议', '白板'], open_start: '08:00', open_end: '20:00' },
+  { name: '云杉会议室', location: '3F-305', capacity: 8, equipment: ['电视', '白板'], open_start: '08:00', open_end: '20:00' },
+  { name: '远山洽谈室', location: '5F-502', capacity: 6, equipment: ['投影'], open_start: '09:00', open_end: '18:00' },
+  { name: '多功能厅', location: '1F-101', capacity: 30, equipment: ['投影', '音响', '视频会议'], open_start: '08:00', open_end: '21:00' },
+];
+
+function insertDefaultRooms(rooms) {
+  const now = Date.now();
+  const insertRoom = db.prepare(`
+    INSERT INTO rooms (name, location, capacity, equipment, open_start, open_end, status, sort_order, created_at, updated_at)
+    VALUES (?, ?, ?, ?, ?, ?, 'active', ?, ?, ?)
+  `);
+  rooms.forEach((room, i) => {
+    const name = String(room.name || '').trim() || `会议室 ${i + 1}`;
+    insertRoom.run(
+      name.slice(0, 40),
+      String(room.location || '').slice(0, 60),
+      Number(room.capacity) || 0,
+      JSON.stringify(Array.isArray(room.equipment) ? room.equipment : []),
+      String(room.open_start || '08:00'),
+      String(room.open_end || '20:00'),
+      i + 1,
+      now,
+      now,
+    );
+  });
+  console.log(`[meeting] 已预置 ${rooms.length} 间默认会议室`);
+}
+
+/** 默认会议室：库中没有任何会议室时预置，生产环境同样生效（不只限开发模式） */
+function seedDefaultRooms() {
   const roomCount = db.prepare('SELECT COUNT(*) AS c FROM rooms').get().c;
-  if (roomCount === 0) {
-    const now = Date.now();
-    const insertRoom = db.prepare(`
-      INSERT INTO rooms (name, location, capacity, equipment, open_start, open_end, status, sort_order, created_at, updated_at)
-      VALUES (?, ?, ?, ?, ?, ?, 'active', ?, ?, ?)
-    `);
-    insertRoom.run('星辰会议室', '3F-301', 12, JSON.stringify(['投影', '视频会议', '白板']), '08:00', '20:00', 1, now, now);
-    insertRoom.run('云杉会议室', '3F-305', 8, JSON.stringify(['电视', '白板']), '08:00', '20:00', 2, now, now);
-    insertRoom.run('远山洽谈室', '5F-502', 6, JSON.stringify(['投影']), '09:00', '18:00', 3, now, now);
-    insertRoom.run('多功能厅', '1F-101', 30, JSON.stringify(['投影', '音响', '视频会议']), '08:00', '21:00', 4, now, now);
+  if (roomCount > 0) return;
+
+  let rooms = DEFAULT_ROOMS;
+  const raw = String(process.env.DEFAULT_ROOMS || '').trim();
+  if (raw) {
+    try {
+      const parsed = JSON.parse(raw);
+      if (Array.isArray(parsed) && parsed.length) rooms = parsed;
+    } catch (err) {
+      console.warn('[meeting] DEFAULT_ROOMS 不是合法 JSON 数组，已改用内置默认会议室');
+    }
   }
+  insertDefaultRooms(rooms);
+}
+
+/** 首个超级管理员引导：库中无任何用户时，用 .env 的 INIT_ADMIN_PHONE / INIT_ADMIN_PASSWORD 建号 */
+function ensureInitialAdmin() {
+  const userCount = db.prepare('SELECT COUNT(*) AS c FROM users').get().c;
+  if (userCount > 0) return;
+
+  const phone = String(process.env.INIT_ADMIN_PHONE || '').trim();
+  const password = String(process.env.INIT_ADMIN_PASSWORD || '').trim();
+  if (!phone || !password) return;
+
+  const role = db.prepare("SELECT id FROM roles WHERE code = 'super_admin'").get();
+  if (!role) return;
+
+  const now = Date.now();
+  db.prepare(`
+    INSERT INTO users (open_id, phone, password_hash, name, avatar_url, email, department, role_id, status, created_at)
+    VALUES (NULL, ?, ?, ?, '', '', '', ?, 'active', ?)
+  `).run(
+    phone,
+    hashPassword(password),
+    String(process.env.INIT_ADMIN_NAME || '管理员').slice(0, 40),
+    role.id,
+    now,
+  );
+  console.log(`[meeting] 已创建首个超级管理员：${phone}`);
 }
 
 seedDevData();
+seedDefaultRooms();
+ensureInitialAdmin();
 
 module.exports = { db, dbFile, getSetting, setSetting, getSettings, DEFAULT_SETTINGS, BUILTIN_ROLES };

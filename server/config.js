@@ -20,6 +20,15 @@ const devLogin = devLoginFlag === '1' || devLoginFlag === 'true'
 
 const basePath = normalizeBasePath(process.env.BASE_PATH || '/meeting');
 
+// 首次上线引导：系统内还没有在用的超级管理员时，把第一个真实登录用户自动提为超管。
+// 一旦存在 active 超管，本开关自动失效（不会给后续登录者放权）。可用 BOOTSTRAP_FIRST_ADMIN=0 关闭。
+const bootstrapFlag = String(process.env.BOOTSTRAP_FIRST_ADMIN || '').toLowerCase();
+const bootstrapFirstAdmin = !(bootstrapFlag === '0' || bootstrapFlag === 'false');
+
+// 登录方式：默认只走手机号+密码，不展示飞书入口。PHONE_LOGIN_ONLY=0 可重新显示飞书按钮
+const phoneOnlyFlag = String(process.env.PHONE_LOGIN_ONLY || '').toLowerCase();
+const phoneLoginOnly = !(phoneOnlyFlag === '0' || phoneOnlyFlag === 'false');
+
 module.exports = {
   root: ROOT,
   publicDir: path.join(ROOT, 'public'),
@@ -37,6 +46,8 @@ module.exports = {
     apiBase: String(process.env.FEISHU_API_BASE || 'https://open.feishu.cn').replace(/\/+$/, ''),
   },
   devLogin,
+  bootstrapFirstAdmin,
+  phoneLoginOnly,
   auditOpenApiToken: String(process.env.AUDIT_OPEN_API_TOKEN || ''),
   timezone: 'Asia/Shanghai',
 };

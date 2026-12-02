@@ -210,7 +210,7 @@
     }
     const params = new URLSearchParams(location.search);
     const authError = params.get('auth_error');
-    const feishuEnabled = state.me ? state.me.feishuEnabled : false;
+    const feishuEnabled = state.me && state.me.feishuEnabled && !state.me.phoneLoginOnly;
 
     $('#app').innerHTML = `
       <div class="login-wrap">
@@ -226,9 +226,9 @@
           </div>
           <div class="hero-copy">
             <h1>让每一间会议室，<br>都准时可用。</h1>
-            <p>飞书扫码登录，按 30 分钟时间槽预订；冲突自动候补，大屏实时展示，让会议安排清晰有序。</p>
+            <p>手机号登录，按 30 分钟时间槽预订；冲突自动候补，大屏实时展示，让会议安排清晰有序。</p>
             <div class="hero-points">
-              <div class="hero-point"><span class="dot-mark">1</span><div>飞书扫码，一次建档，角色由管理员统一分配</div></div>
+              <div class="hero-point"><span class="dot-mark">1</span><div>手机号即账号，角色由管理员统一分配</div></div>
               <div class="hero-point"><span class="dot-mark">2</span><div>时间槽与单次时长可配置，冲突策略一键切换</div></div>
               <div class="hero-point"><span class="dot-mark">3</span><div>公共展示页免登录，电视插上即可查看</div></div>
             </div>
@@ -238,13 +238,21 @@
         <main class="login-panel">
           <div class="login-card">
             <h2>欢迎回来</h2>
-            <p class="login-sub">使用飞书扫码登录，首次登录将自动建立账号，等待管理员分配角色后即可预订。</p>
+            <p class="login-sub">使用手机号和密码登录，账号由管理员开通。</p>
+            <form class="phone-login" id="phone-login">
+              <input class="input" id="login-phone" type="tel" inputmode="numeric" maxlength="11"
+                     placeholder="手机号" autocomplete="username">
+              <input class="input" id="login-password" type="password"
+                     placeholder="密码" autocomplete="current-password">
+              <button class="btn btn-primary" type="submit" id="login-submit">登录</button>
+            </form>
             ${feishuEnabled
-              ? `<button class="feishu-btn" id="feishu-login">
+              ? `<div class="login-alt">或</div>
+                 <button class="feishu-btn" id="feishu-login">
                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M4 12h10M4 17h7"/></svg>
                    使用飞书扫码登录
                  </button>`
-              : `<div class="auth-error">飞书登录未配置（FEISHU_APP_ID / FEISHU_APP_SECRET），当前仅可使用本地模拟登录。</div>`}
+              : ''}
             ${authError ? `<div class="auth-error">${esc(authError)}</div>` : ''}
             ${dev.users && dev.users.length ? `
               <div class="dev-box">
@@ -267,6 +275,28 @@
           </div>
         </main>
       </div>`;
+
+    const loginForm = $('#phone-login');
+    if (loginForm) {
+      loginForm.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const phone = $('#login-phone').value.trim();
+        const password = $('#login-password').value;
+        if (!/^1[3-9]\d{9}$/.test(phone)) return toast('请输入正确的手机号', 'warn');
+        if (!password) return toast('请输入密码', 'warn');
+        const btn = $('#login-submit');
+        btn.disabled = true;
+        btn.textContent = '登录中…';
+        try {
+          await api('/auth/login', { method: 'POST', body: { phone, password } });
+          window.location.href = `${BASE}/`;
+        } catch (err) {
+          btn.disabled = false;
+          btn.textContent = '登录';
+          handleError(err);
+        }
+      });
+    }
 
     const feishuBtn = $('#feishu-login');
     if (feishuBtn) {
@@ -1072,7 +1102,7 @@
               </div>
             </div>
           </td>
-          <td><span class="cell-sub" style="font-family:monospace">${esc(u.openId || '—')}</span></td>
+          <td><span class="cell-sub" style="font-family:monospace">${esc(u.phone || '—')}</span></td>
           <td>${u.roleName ? `<span class="badge badge-teal">${esc(u.roleName)}</span>` : '<span class="badge badge-amber">未分配</span>'}</td>
           <td>${u.status === 'active' ? '<span class="badge badge-green">启用</span>' : u.status === 'pending' ? '<span class="badge badge-amber">待分配</span>' : '<span class="badge badge-gray">停用</span>'}</td>
           <td class="cell-sub">${u.lastLoginAt ? new Date(u.lastLoginAt).toLocaleString('zh-CN', { timeZone: 'Asia/Shanghai' }) : '从未登录'}</td>
@@ -1094,7 +1124,7 @@
         <div class="card">
           <div class="table-wrap">
             <table class="data">
-              <thead><tr><th>用户</th><th>飞书 Open ID</th><th>角色</th><th>状态</th><th>最近登录</th><th style="width:150px">操作</th></tr></thead>
+              <thead><tr><th>用户</th><th>登录手机号</th><th>角色</th><th>状态</th><th>最近登录</th><th style="width:150px">操作</th></tr></thead>
               <tbody>${rows || '<tr><td colspan="6"><div class="empty"><strong>暂无用户</strong>员工使用飞书扫码后会自动出现</div></td></tr>'}</tbody>
             </table>
           </div>
@@ -1140,12 +1170,18 @@
           <div class="form-grid cols-2">
             <div class="field"><label>姓名 <span style="color:var(--danger)">*</span></label>
               <input class="input" id="us-name" maxlength="40" value="${esc(value.name)}"></div>
-            <div class="field"><label>飞书 Open ID</label>
-              <input class="input" id="us-openid" value="${esc(value.openId)}" ${editing ? 'disabled' : ''} placeholder="ou_xxx（可留空）"></div>
-            <div class="field"><label>邮箱</label>
-              <input class="input" id="us-email" value="${esc(value.email)}"></div>
+            <div class="field"><label>登录手机号 <span style="color:var(--danger)">*</span></label>
+              <input class="input" id="us-phone" type="tel" inputmode="numeric" maxlength="11"
+                     value="${esc(value.phone || '')}" placeholder="11 位手机号"></div>
+            <div class="field"><label>登录密码 ${editing ? '' : '<span style="color:var(--danger)">*</span>'}</label>
+              <input class="input" id="us-password" type="password" autocomplete="new-password"
+                     placeholder="${editing ? '留空表示不修改' : '至少 6 位'}"></div>
             <div class="field"><label>部门</label>
               <input class="input" id="us-dept" value="${esc(value.department)}"></div>
+            <div class="field"><label>邮箱</label>
+              <input class="input" id="us-email" value="${esc(value.email)}"></div>
+            <div class="field"><label>飞书 Open ID</label>
+              <input class="input" id="us-openid" value="${esc(value.openId)}" ${editing ? 'disabled' : ''} placeholder="ou_xxx（用飞书登录时才需要）"></div>
             <div class="field"><label>角色</label>
               <select class="input" id="us-role">
                 <option value="">未分配（待分配）</option>
@@ -1158,7 +1194,7 @@
                 <option value="disabled" ${value.status === 'disabled' ? 'selected' : ''}>停用</option>
               </select></div>
           </div>
-          <p class="hint" style="margin-top:12px">分配角色后账号会自动启用；停用后该用户无法登录业务页面。</p>
+          <p class="hint" style="margin-top:12px">手机号就是登录账号，密码至少 6 位；分配角色后账号自动启用，停用后无法登录。</p>
           <div class="form-error" id="us-error" style="margin-top:10px"></div>
         </div>
         <div class="modal-foot">
@@ -1173,13 +1209,28 @@
       errEl.textContent = '';
       const body = {
         name: $('#us-name').value.trim(),
+        phone: $('#us-phone').value.trim(),
         email: $('#us-email').value.trim(),
         department: $('#us-dept').value.trim(),
         roleId: $('#us-role').value ? Number($('#us-role').value) : null,
         status: $('#us-status').value,
       };
+      const pwd = $('#us-password').value;
+      if (pwd) body.password = pwd;
       if (!body.name) {
         errEl.textContent = '请填写姓名';
+        return;
+      }
+      if (!/^1[3-9]\d{9}$/.test(body.phone)) {
+        errEl.textContent = '请填写正确的 11 位手机号';
+        return;
+      }
+      if (!editing && !pwd) {
+        errEl.textContent = '请设置初始登录密码（至少 6 位）';
+        return;
+      }
+      if (pwd && pwd.length < 6) {
+        errEl.textContent = '密码至少 6 位';
         return;
       }
       try {

@@ -1513,3 +1513,29 @@ table.data tbody tr:hover td {
     padding: 10px;
   }
 }
+
+/* 手机号登录表单 */
+.phone-login {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin-top: 18px;
+}
+
+.phone-login .input {
+  width: 100%;
+}
+
+.phone-login .btn {
+  width: 100%;
+  height: 44px;
+  font-size: 15px;
+}
+
+.login-alt {
+  margin: 16px 0 10px;
+  text-align: center;
+  color: var(--muted);
+  font-size: 12px;
+  letter-spacing: 0.08em;
+}

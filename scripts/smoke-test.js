@@ -43,6 +43,12 @@ function todayStr() {
   return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, '0')}-${String(d.getUTCDate()).padStart(2, '0')}`;
 }
 
+function addDays(dateStr, n) {
+  const [y, m, d] = dateStr.split('-').map(Number);
+  const dt = new Date(Date.UTC(y, m - 1, d, 12, 0, 0) + n * 86400000);
+  return `${dt.getUTCFullYear()}-${String(dt.getUTCMonth() + 1).padStart(2, '0')}-${String(dt.getUTCDate()).padStart(2, '0')}`;
+}
+
 (async () => {
   console.log(`冒烟测试: ${BASE}`);
 
@@ -64,17 +70,20 @@ function todayStr() {
   const settings = await call('/settings');
   assert(settings.status === 200 && settings.data.settings.slot_minutes, '读取系统配置');
 
-  const date = todayStr();
+  let date = todayStr();
   const grid = await call(`/reservations/grid?date=${date}`);
   assert(grid.status === 200 && Array.isArray(grid.data.rooms), '预订网格');
 
-  // 从当前时间之后的整点开始找可用时段
+  // 从当前时间之后的时间槽找可用时段；当日已临近闭馆则改约次日上午
   const nowMin = (() => {
     const d = new Date(Date.now() + OFFSET_MS);
     return d.getUTCHours() * 60 + d.getUTCMinutes();
   })();
   let startMin = Math.ceil((nowMin + 5) / 30) * 30;
-  if (startMin + 60 > 20 * 60) startMin = 8 * 60;
+  if (startMin + 30 > 20 * 60) {
+    date = addDays(date, 1);
+    startMin = 9 * 60;
+  }
   const hh = (m) => `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
 
   const created = await call('/reservations', {

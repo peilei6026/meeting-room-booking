@@ -299,6 +299,13 @@
         </aside>
         <main class="login-panel">
           <div class="login-card">
+            <div class="mobile-brand">
+              <div class="brand-mark"><img class="brand-logo" src="${BASE}/assets/logo.png?v=${mfVersion()}" alt="星河工作台" /></div>
+              <div class="brand-text">
+                <div class="brand-title">星河工作台</div>
+                <div class="brand-sub">XINGHE WORKSPACE</div>
+              </div>
+            </div>
             <h2>欢迎回来</h2>
             <p class="login-sub">使用手机号和密码登录，账号由管理员开通。</p>
             <form class="phone-login" id="phone-login">

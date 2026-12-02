@@ -1868,6 +1868,25 @@ table.data tbody tr:hover td {
   color: var(--danger);
 }
 
+.qt-add {
+  margin-top: auto;
+  padding: 9px 0;
+  border: 1px dashed #dbe2ea;
+  border-radius: 10px;
+  background: transparent;
+  color: #97a3b4;
+  font-size: 12px;
+  font-family: inherit;
+  cursor: pointer;
+  transition: border-color 0.15s ease, color 0.15s ease, background 0.15s ease;
+}
+
+.qt-add:hover {
+  border-color: var(--qt-color);
+  color: var(--qt-color);
+  background: var(--qt-tint);
+}
+
 .qt-empty {
   margin: 0 0 auto;
   padding: 22px 12px;

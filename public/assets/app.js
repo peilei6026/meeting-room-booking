@@ -577,6 +577,7 @@
             <div class="qt-list" data-quadrant="${q.id}">
               ${items.filter((item) => item.quadrant === q.id).map((item) => quadrantCard(item, todayStart)).join('')}
               ${items.some((item) => item.quadrant === q.id) ? '' : '<div class="qt-empty">把任务拖到这里</div>'}
+              <button class="qt-add" type="button" data-add="${q.id}">＋ 添加任务</button>
             </div>
           </section>`).join('')}
       </div>`;
@@ -603,6 +604,19 @@
       } catch (err) {
         toast(err.message, 'error');
       }
+    });
+
+    $$('.qt-add').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const qid = Number(btn.dataset.add);
+        const sel = $('#qt-quadrant');
+        const input = $('#qt-title');
+        if (sel) sel.value = String(qid);
+        if (input) {
+          input.focus();
+          input.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+        }
+      });
     });
 
     $$('.qt-card').forEach((card) => {

@@ -465,18 +465,166 @@
     return navGroups().flatMap((g) => g.items.map((i) => i.key));
   }
 
+  // ---------- 站内通知 ----------
+  const NOTIF_TYPE_LABEL = {
+    reminder: '会前提醒',
+    created: '预订成功',
+    waitlist: '候补队列',
+    promoted: '候补转正',
+    cancelled: '已取消',
+    info: '通知',
+  };
+  const notifState = { items: [], unread: 0, open: false, timer: null };
+
+  function fmtNotifTime(ts) {
+    const d = new Date(Number(ts) + OFFSET_MS);
+    const hm = `${pad2(d.getUTCHours())}:${pad2(d.getUTCMinutes())}`;
+    const now = new Date(Date.now() + OFFSET_MS);
+    const sameDay = d.getUTCFullYear() === now.getUTCFullYear()
+      && d.getUTCMonth() === now.getUTCMonth() && d.getUTCDate() === now.getUTCDate();
+    return sameDay ? hm : `${d.getUTCMonth() + 1}月${d.getUTCDate()}日 ${hm}`;
+  }
+
+  function setNotifBadge() {
+    $$('[data-badge]').forEach((badge) => {
+      badge.hidden = notifState.unread <= 0;
+      badge.textContent = notifState.unread > 99 ? '99+' : String(notifState.unread);
+    });
+  }
+
+  function renderNotifList() {
+    const list = $('#notif-list');
+    if (!list) return;
+    if (notifState.items.length === 0) {
+      list.innerHTML = '<div class="empty notif-empty"><strong>暂无通知</strong><span>预订、候补和会前提醒会出现在这里</span></div>';
+      return;
+    }
+    list.innerHTML = notifState.items.map((n) => {
+      const label = NOTIF_TYPE_LABEL[n.type] || NOTIF_TYPE_LABEL.info;
+      const titleText = n.title && n.title !== label ? esc(n.title) : '';
+      return `
+      <div class="notif-item${n.read ? ' is-read' : ''}" data-id="${n.id}">
+        <div class="notif-item-main">
+          <div class="notif-item-title">
+            <span class="notif-tag">${label}</span>
+            ${titleText ? `<span>${titleText}</span>` : ''}
+          </div>
+          ${n.body ? `<div class="notif-item-body">${esc(n.body)}</div>` : ''}
+        </div>
+        <div class="notif-item-time">${fmtNotifTime(n.createdAt)}</div>
+      </div>`;
+    }).join('');
+  }
+
+  async function refreshNotifBadge() {
+    try {
+      const data = await api('/notifications');
+      notifState.items = data.items || [];
+      notifState.unread = Number(data.unreadCount) || 0;
+      setNotifBadge();
+      if (notifState.open) renderNotifList();
+    } catch (err) {
+      /* 角标刷新失败不打断使用 */
+    }
+  }
+
+  function closeNotifPanel() {
+    notifState.open = false;
+    const panel = $('#notif-panel');
+    if (panel) panel.hidden = true;
+  }
+
+  async function openNotifPanel() {
+    notifState.open = true;
+    const panel = $('#notif-panel');
+    if (panel) panel.hidden = false;
+    await refreshNotifBadge();
+  }
+
+  function wireNotifications() {
+    closeNotifPanel();
+    notifState.items = [];
+    notifState.unread = 0;
+    setNotifBadge();
+    refreshNotifBadge();
+
+    $$('[data-bell]').forEach((btn) => {
+      btn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        if (notifState.open) closeNotifPanel();
+        else openNotifPanel();
+      });
+    });
+
+    const readAllBtn = $('#notif-read-all');
+    if (readAllBtn) {
+      readAllBtn.addEventListener('click', async () => {
+        try {
+          await api('/notifications/read-all', { method: 'POST' });
+          notifState.items.forEach((n) => { n.read = true; });
+          notifState.unread = 0;
+          setNotifBadge();
+          renderNotifList();
+        } catch (err) {
+          toast(err.message, 'error');
+        }
+      });
+    }
+
+    const list = $('#notif-list');
+    if (list) {
+      list.addEventListener('click', async (e) => {
+        const item = e.target.closest('.notif-item');
+        if (!item || item.classList.contains('is-read')) return;
+        const id = Number(item.dataset.id);
+        try {
+          await api(`/notifications/${id}/read`, { method: 'POST' });
+          const n = notifState.items.find((x) => x.id === id);
+          if (n) n.read = true;
+          notifState.unread = Math.max(0, notifState.unread - 1);
+          setNotifBadge();
+          renderNotifList();
+        } catch (err) {
+          toast(err.message, 'error');
+        }
+      });
+    }
+
+    document.addEventListener('click', (e) => {
+      if (notifState.open && !e.target.closest('#notif-panel') && !e.target.closest('[data-bell]')) {
+        closeNotifPanel();
+      }
+    });
+
+    if (notifState.timer) clearInterval(notifState.timer);
+    notifState.timer = setInterval(refreshNotifBadge, 60000);
+  }
+
   function renderShell() {
     const user = state.me.user;
     const groups = navGroups();
     $('#app').innerHTML = `
-      <div class="app-shell">
+      <div class="app-shell" id="app-shell">
+        <header class="mobile-topbar">
+          <button class="menu-btn" id="menu-btn" type="button" aria-label="打开导航菜单" aria-expanded="false"></button>
+          <div class="mobile-brand">星河工作台</div>
+          <button class="bell-btn" type="button" data-bell aria-label="通知">
+            <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg>
+            <span class="bell-badge" data-badge hidden></span>
+          </button>
+        </header>
+        <div class="nav-overlay" id="nav-overlay"></div>
         <aside class="sidebar">
           <div class="sidebar-brand">
             <div class="brand-mark"><img class="brand-logo" src="${BASE}/assets/logo.png?v=${mfVersion()}" alt="事事灵" /></div>
-            <div>
+            <div class="brand-text">
               <div class="brand-title">星河工作台</div>
               <div class="brand-sub">XINGHE WORKSPACE</div>
             </div>
+            <button class="bell-btn bell-btn-desktop" type="button" data-bell aria-label="通知">
+              <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg>
+              <span class="bell-badge" data-badge hidden></span>
+            </button>
           </div>
           <nav class="side-nav" id="nav">
             ${groups.map((g) => `
@@ -498,8 +646,29 @@
           </div>
         </aside>
         <main class="page" id="view"></main>
+        <div class="notif-panel" id="notif-panel" hidden>
+          <div class="notif-head">
+            <strong>通知</strong>
+            <button class="btn btn-sm" id="notif-read-all" type="button">全部已读</button>
+          </div>
+          <div class="notif-list" id="notif-list"></div>
+        </div>
       </div>`;
+    const shell = $('#app-shell');
+    const menuBtn = $('#menu-btn');
+    const overlay = $('#nav-overlay');
+    const closeNav = () => {
+      shell.classList.remove('nav-open');
+      menuBtn.setAttribute('aria-expanded', 'false');
+    };
+    menuBtn.addEventListener('click', () => {
+      const open = shell.classList.toggle('nav-open');
+      menuBtn.setAttribute('aria-expanded', String(open));
+    });
+    overlay.addEventListener('click', closeNav);
+    $$('#nav a').forEach((a) => a.addEventListener('click', closeNav));
     $('#logout-btn').addEventListener('click', logout);
+    wireNotifications();
   }
 
   function currentRoute() {

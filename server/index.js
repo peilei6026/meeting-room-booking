@@ -46,6 +46,7 @@ app.use(`${config.basePath}/api`, attachUser, require('./routes/audit'));
 app.use(`${config.basePath}/api/backup`, attachUser, require('./routes/backup'));
 app.use(`${config.basePath}/api/quadrant`, attachUser, require('./routes/quadrant'));
 app.use(`${config.basePath}/api/calendar`, attachUser, require('./routes/calendar'));
+app.use(`${config.basePath}/api/notifications`, attachUser, require('./routes/notifications'));
 
 app.use(`${config.basePath}/api`, (req, res) => {
   res.status(404).json({ code: 'NOT_FOUND', message: '接口不存在' });

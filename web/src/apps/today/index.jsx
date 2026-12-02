@@ -113,6 +113,7 @@ function TodayPage() {
   const [me, setMe] = useState(null);
   const [meetings, setMeetings] = useState([]);
   const [tasks, setTasks] = useState([]);
+  const [dayTasks, setDayTasks] = useState([]);
   const [templates, setTemplates] = useState([]);
   const [now, setNow] = useState(Date.now());
   const [loading, setLoading] = useState(true);
@@ -127,11 +128,13 @@ function TodayPage() {
       api(`/reservations/grid?date=${today}`).then((d) => d.myReservations || []),
       api('/quadrant/tasks').then((d) => d.items || []),
       api('/templates').then((d) => d.items || []).catch(() => []),
+      api(`/calendar/tasks?date=${today}`).then((d) => d.items || []).catch(() => []),
       api('/auth/me').then((d) => d.user).catch(() => null),
     ])
-      .then(([mine, allTasks, tpls, user]) => {
+      .then(([mine, allTasks, tpls, days, user]) => {
         setMeetings(mine.filter((r) => r.date === today && r.status !== 'cancelled'));
         setTasks(allTasks.filter((t) => !t.done));
+        setDayTasks(days.filter((t) => !t.done));
         setTemplates(tpls);
         setMe(user);
       })
@@ -150,6 +153,16 @@ function TodayPage() {
       await api(`/quadrant/tasks/${task.id}`, { method: 'PATCH', body: { progress: 100 } });
       setTasks((list) => list.filter((t) => t.id !== task.id));
       toast(`已完成「${task.title}」`, 'success');
+    } catch (err) {
+      toast(err.message, 'error');
+    }
+  }
+
+  async function completeDayTask(dayTask) {
+    try {
+      await api(`/calendar/tasks/${dayTask.id}`, { method: 'PATCH', body: { done: true } });
+      setDayTasks((list) => list.filter((t) => t.id !== dayTask.id));
+      toast(`已完成「${dayTask.title}」`, 'success');
     } catch (err) {
       toast(err.message, 'error');
     }
@@ -206,6 +219,11 @@ function TodayPage() {
     .sort((a, b) => Number(a.dueAt) - Number(b.dueAt))
     .slice(0, 4);
 
+  const agendaAllDay = [
+    ...dayTasks.map((t) => ({ kind: 'todo', id: t.id, title: t.title, note: t.note })),
+    ...sortedTasks.map((t) => ({ kind: 'quadrant', id: t.id, title: t.title, note: t.note, q: QUADRANTS[t.quadrant] })),
+  ];
+
   return (
     <div className="tdy">
       <header className="page-head">
@@ -238,6 +256,63 @@ function TodayPage() {
             <Stat num={waiting.length} label="候补中的会" sub={waiting.length ? '等有人取消才能转正' : '没有被占满的预订'} />
             <Stat num={templates.length} label="常用例会" sub={templates.length ? '可一键订下一次' : '在预订页把常用会议存为例会'} />
           </div>
+
+          <section className="card tdy-agenda">
+              <div className="card-head">
+                <div>
+                  <div className="card-title">今日日程</div>
+                  <div className="card-sub">会议按时间排序，待办为全天事项</div>
+                </div>
+              </div>
+              {sortedMeetings.length === 0 && agendaAllDay.length === 0 ? (
+                <div className="empty"><strong>今天暂无安排</strong><span>会议和待办都会汇总在这里</span></div>
+              ) : (
+                <div className="agenda">
+                  {sortedMeetings.map((item) => {
+                    const state = meetingState(item, now);
+                    const badge = state === 'now'
+                      ? <span className="badge badge-teal">进行中</span>
+                      : state === 'wait'
+                        ? <span className="badge badge-amber">候补第 {item.queuePosition} 位</span>
+                        : state === 'past'
+                          ? <span className="badge badge-gray">已结束</span>
+                          : <span className="badge badge-blue">待开始</span>;
+                    return (
+                      <div key={`m-${item.id}`} className={`agenda-item${state === 'now' ? ' is-now' : ''}${state === 'past' ? ' is-past' : ''}`}>
+                        <div className="agenda-time">
+                          <div className="agenda-range">{item.startTime}–{item.endTime}</div>
+                          <div className="agenda-hint">{state === 'now' ? '进行中' : state === 'past' ? endHint(item, now) : state === 'wait' ? '候补' : meetHint(item, now)}</div>
+                        </div>
+                        <div className="agenda-main">
+                          <div className="agenda-title" title={item.title}>{item.title}</div>
+                          <div className="agenda-meta">{item.roomName}{item.roomLocation ? ` · ${item.roomLocation}` : ''}{item.attendees ? ` · ${item.attendees} 人` : ''}</div>
+                        </div>
+                        {badge}
+                      </div>
+                    );
+                  })}
+                  {agendaAllDay.map((item) => (
+                    <div key={`${item.kind}-${item.id}`} className="agenda-item">
+                      <div className="agenda-time"><div className="agenda-range">全天</div></div>
+                      <div className="agenda-main">
+                        <div className="agenda-title">{item.title}</div>
+                        <div className="agenda-meta">
+                          <span className="notif-tag">{item.kind === 'todo' ? '日历待办' : '四象限'}</span>
+                          {item.note ? ` · ${item.note}` : ''}
+                        </div>
+                      </div>
+                      <button
+                        className="qt-check"
+                        type="button"
+                        role="checkbox"
+                        aria-label="标记为完成"
+                        onClick={() => (item.kind === 'todo' ? completeDayTask(item) : completeTask(item))}
+                      />
+                    </div>
+                  ))}
+                </div>
+              )}
+          </section>
 
           <div className="tdy-grid">
             <section className="card">

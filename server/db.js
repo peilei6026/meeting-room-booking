@@ -178,6 +178,19 @@ CREATE TABLE IF NOT EXISTS day_tasks (
   updated_at INTEGER NOT NULL
 );
 CREATE INDEX IF NOT EXISTS idx_day_tasks_user_date ON day_tasks(user_id, task_date, sort_order);
+
+CREATE TABLE IF NOT EXISTS notifications (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  type TEXT NOT NULL DEFAULT 'info',
+  title TEXT NOT NULL,
+  body TEXT NOT NULL DEFAULT '',
+  ref_type TEXT NOT NULL DEFAULT '',
+  ref_id INTEGER,
+  read_at INTEGER,
+  created_at INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_notifications_user ON notifications(user_id, read_at, created_at);
 `);
 
 // 兼容历史库：补上手机号 / 密码列（老库只有 open_id）

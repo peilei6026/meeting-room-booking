@@ -78,6 +78,22 @@ function BookingModal({ data, opts, onClose, onDone }) {
   const openE = timeToMin(room.openEnd);
   const isToday = date === todayStr();
 
+  const attendeeNum = Number(attendees || 0);
+  const startMin = start ? timeToMin(start) : 0;
+  const endMin = duration ? startMin + duration : 0;
+  function roomFree(r) {
+    const busy = (r.reservations || []).some((x) => {
+      if (x.status === 'cancelled') return false;
+      const s = minsOfTs(x.startAt);
+      const e = minsOfTs(x.endAt);
+      return s < endMin && e > startMin;
+    });
+    const capOk = r.capacity === 0 || attendeeNum <= r.capacity;
+    return !busy && capOk;
+  }
+  const freeRooms = start && duration ? rooms.filter(roomFree) : [];
+  const currentFree = start && duration ? roomFree(room) : true;
+
   const startOptions = [];
   for (let m = openS; m < openE; m += rules.slotMinutes) {
     if (isToday && m <= nowMinutes()) continue;
@@ -127,13 +143,26 @@ function BookingModal({ data, opts, onClose, onDone }) {
       setErr('请填写会议主题');
       return;
     }
+    if (date < todayStr()) {
+      setErr('不能预订已经过去的日期');
+      return;
+    }
+    const attendeeCount = Number(attendees || 0);
+    if (!Number.isInteger(attendeeCount) || attendeeCount < 0) {
+      setErr('参会人数必须是非负整数');
+      return;
+    }
+    if (room.capacity > 0 && attendeeCount > room.capacity) {
+      setErr(`参会人数超过会议室容纳上限（${room.capacity} 人）`);
+      return;
+    }
     const body = {
       roomId: Number(roomId),
       date,
       startTime: start,
       endTime: minsToTime(timeToMin(start) + duration),
       title: title.trim(),
-      attendees: Number(attendees || 0),
+      attendees: attendeeCount,
       note: note.trim(),
     };
     setBusy(true);
@@ -204,6 +233,18 @@ function BookingModal({ data, opts, onClose, onDone }) {
               <textarea className="input" maxLength={200} placeholder="可选，例如：需要提前准备白板笔" value={note} onChange={(e) => setNote(e.target.value)} />
             </div>
           </div>
+          {start && duration ? (
+            freeRooms.length ? (
+              <div className="rec-hint">
+                <span>{currentFree ? `该时段「${room.name}」可用` : `该时段推荐：${freeRooms.slice(0, 3).map((r) => r.name).join('、')}`}</span>
+                {!currentFree && freeRooms[0] ? (
+                  <button type="button" className="btn btn-sm" onClick={() => setRoomId(freeRooms[0].id)}>改用 {freeRooms[0].name}</button>
+                ) : null}
+              </div>
+            ) : (
+              <div className="rec-hint is-warn">该时段没有满足人数要求的空闲房间，可换个时间或房间</div>
+            )
+          ) : null}
           <p className="hint" style={{ marginTop: 12 }}>
             开放时段 {room.openStart}–{room.openEnd} · {rules.slotMinutes} 分钟/槽 · 单次最长 {rules.maxDurationMinutes} 分钟 · 冲突时
             {rules.conflictStrategy === 'waitlist' ? '进入候补队列' : '拒绝并提示冲突'}
@@ -571,6 +612,16 @@ function BookingPage() {
     .filter((r) => r.endAt >= grid.now)
     .sort((a, b) => a.startAt - b.startAt);
 
+  function roomStatus(room) {
+    const conf = (room.reservations || []).filter((r) => r.status === 'confirmed');
+    const cur = conf.find((r) => r.startAt <= grid.now && r.endAt > grid.now) || null;
+    const nxt = conf.filter((r) => r.startAt > grid.now).sort((a, b) => a.startAt - b.startAt)[0] || null;
+    return { cur, nxt, free: !cur };
+  }
+  const busyNow = grid.rooms.filter((r) => roomStatus(r).cur).length;
+  const freeNow = grid.rooms.length - busyNow;
+  const todayCount = grid.rooms.reduce((n, r) => n + (r.reservations || []).length, 0);
+
   const ruleText = `时间槽 ${slot} 分钟 · 单次最长 ${rules.maxDurationMinutes} 分钟 · 冲突策略：${rules.conflictStrategy === 'waitlist' ? '排队候补' : '拒绝'} · 时区 Asia/Shanghai`;
 
   return (
@@ -607,6 +658,13 @@ function BookingPage() {
         <span>{ruleText}</span>
       </div>
 
+      <div className="occ-strip">
+        <div className="occ-stat"><b>{grid.rooms.length}</b><span>会议室</span></div>
+        <div className="occ-stat is-busy"><b>{busyNow}</b><span>进行中</span></div>
+        <div className="occ-stat is-free"><b>{freeNow}</b><span>空闲</span></div>
+        <div className="occ-stat"><b>{todayCount}</b><span>今日场次</span></div>
+      </div>
+
       <div className="card board">
         <div className="board-head">
           <div>
@@ -627,6 +685,12 @@ function BookingPage() {
             ) : grid.rooms.map((room) => {
               const openS = Math.max(timeToMin(room.openStart), winStart);
               const openE = Math.min(timeToMin(room.openEnd), winEnd);
+              const st = roomStatus(room);
+              const statusBadge = st.cur
+                ? <span className="badge badge-teal">进行中</span>
+                : st.nxt
+                  ? <span className="badge badge-amber">下一场 {st.nxt.startTime}</span>
+                  : <span className="badge badge-gray">空闲</span>;
               return (
                 <div className="room-row" key={room.id}>
                   <div className="room-meta">
@@ -636,6 +700,7 @@ function BookingPage() {
                     </div>
                     <div className="room-loc">{room.location || '未填写位置'} · {room.openStart}–{room.openEnd}</div>
                     <div className="room-eq">{(room.equipment || []).join(' · ') || '暂无设备信息'}</div>
+                    <div className="room-status">{statusBadge}</div>
                   </div>
                   <div className="track" onClick={(e) => clickTrack(e, room)}>
                     {gridLines.map((m) => (

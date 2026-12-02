@@ -10,6 +10,7 @@ const {
 const { badRequest, notFound, forbidden } = require('../errors');
 const { audit, auditFailure } = require('../audit');
 const time = require('../time');
+const notify = require('../notifications');
 
 const router = express.Router();
 
@@ -76,6 +77,14 @@ router.post('/', requirePermission('reservation:create'), (req, res, next) => {
         date: reservation.date, start: reservation.startTime, end: reservation.endTime,
         status: reservation.status,
       },
+    });
+    notify.create({
+      userId: req.user.id,
+      type: reservation.status === 'waitlist' ? 'waitlist' : 'created',
+      title: reservation.status === 'waitlist' ? '已进入候补队列' : '预订成功',
+      body: `${reservation.date} ${reservation.startTime}–${reservation.endTime} · ${reservation.roomName} · ${reservation.title}`,
+      refType: 'reservation',
+      refId: reservation.id,
     });
     res.status(201).json({
       reservation,
@@ -165,6 +174,14 @@ router.post('/:id/cancel', requireActive, (req, res, next) => {
         actorRole: 'system',
         before: { status: 'waitlist' },
         after: { status: 'confirmed', date: item.date, start: item.startTime, end: item.endTime },
+      });
+      notify.create({
+        userId: item.userId,
+        type: 'promoted',
+        title: '候补已转正',
+        body: `${item.date} ${item.startTime}–${item.endTime} · ${item.roomName} · ${item.title}`,
+        refType: 'reservation',
+        refId: item.id,
       });
     }
     res.json({

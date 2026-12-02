@@ -1,0 +1,21 @@
+{
+  "name": "meeting-room-booking",
+  "version": "1.0.0",
+  "private": true,
+  "description": "会议室预订系统（飞书扫码登录 / 预订端 / 管理后台 / 公共展示页）",
+  "main": "server/index.js",
+  "engines": {
+    "node": ">=18.17"
+  },
+  "scripts": {
+    "start": "node server/index.js",
+    "dev": "node server/index.js",
+    "seed:demo": "node scripts/seed-demo.js",
+    "archive:audit": "node scripts/archive-audit.js"
+  },
+  "dependencies": {
+    "better-sqlite3": "^11.10.0",
+    "dotenv": "^16.4.5",
+    "express": "^4.19.2"
+  }
+}

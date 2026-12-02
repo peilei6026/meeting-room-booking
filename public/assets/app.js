@@ -1,0 +1,1627 @@
+'use strict';
+
+(function () {
+  const BASE = location.pathname.replace(/\/+$/, '');
+  const OFFSET_MS = 8 * 60 * 60 * 1000;
+  const WEEKDAYS = ['周日', '周一', '周二', '周三', '周四', '周五', '周六'];
+
+  // ---------- 基础工具 ----------
+  const $ = (sel, root) => (root || document).querySelector(sel);
+  const $$ = (sel, root) => Array.from((root || document).querySelectorAll(sel));
+  const pad2 = (n) => String(n).padStart(2, '0');
+  const esc = (v) => String(v === undefined || v === null ? '' : v).replace(/[&<>"']/g, (c) => ({
+    '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
+  }[c]));
+
+  function todayStr() {
+    const d = new Date(Date.now() + OFFSET_MS);
+    return `${d.getUTCFullYear()}-${pad2(d.getUTCMonth() + 1)}-${pad2(d.getUTCDate())}`;
+  }
+
+  function addDays(dateStr, n) {
+    const [y, m, d] = dateStr.split('-').map(Number);
+    const dt = new Date(Date.UTC(y, m - 1, d, 12, 0, 0) + n * 86400000);
+    return `${dt.getUTCFullYear()}-${pad2(dt.getUTCMonth() + 1)}-${pad2(dt.getUTCDate())}`;
+  }
+
+  function weekdayOf(dateStr) {
+    const [y, m, d] = dateStr.split('-').map(Number);
+    return WEEKDAYS[new Date(Date.UTC(y, m - 1, d)).getUTCDay()];
+  }
+
+  function dateLabel(dateStr) {
+    const [y, m, d] = dateStr.split('-').map(Number);
+    return `${m} 月 ${d} 日 · ${weekdayOf(dateStr)}`;
+  }
+
+  function timeToMin(value) {
+    const [h, m] = String(value || '00:00').split(':').map(Number);
+    return h * 60 + m;
+  }
+
+  function minsToTime(min) {
+    return `${pad2(Math.floor(min / 60))}:${pad2(min % 60)}`;
+  }
+
+  function minsOfTs(ts) {
+    const d = new Date(Number(ts) + OFFSET_MS);
+    return d.getUTCHours() * 60 + d.getUTCMinutes();
+  }
+
+  function nowMinutes() {
+    const d = new Date(Date.now() + OFFSET_MS);
+    return d.getUTCHours() * 60 + d.getUTCMinutes();
+  }
+
+  function prettyJson(value) {
+    if (value === null || value === undefined) return '—';
+    try {
+      return JSON.stringify(value, null, 2);
+    } catch (e) {
+      return String(value);
+    }
+  }
+
+  function defaultAuditFilters() {
+    return { from: addDays(todayStr(), -6), to: todayStr(), actor: '', module: '', result: '', target: '' };
+  }
+
+  const state = {
+    me: null,
+    date: todayStr(),
+    route: '',
+    grid: null,
+    rooms: [],
+    users: [],
+    roles: [],
+    permGroups: null,
+    settings: null,
+    auditMeta: null,
+    audit: { page: 1, pageSize: 20, total: 0, items: [], filters: defaultAuditFilters() },
+  };
+
+  async function api(path, options) {
+    const opts = options || {};
+    const res = await fetch(`${BASE}/api${path}`, {
+      method: opts.method || 'GET',
+      credentials: 'same-origin',
+      headers: opts.body ? { 'Content-Type': 'application/json' } : undefined,
+      body: opts.body ? JSON.stringify(opts.body) : undefined,
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      if (res.status === 401 && state.me && state.me.user) {
+        state.me.user = null;
+        renderLogin();
+      }
+      const err = new Error(data.message || `请求失败（${res.status}）`);
+      err.code = data.code;
+      err.status = res.status;
+      err.extra = data.extra;
+      throw err;
+    }
+    return data;
+  }
+
+  function toast(message, type) {
+    const root = $('#toast-root');
+    if (!root) return;
+    const el = document.createElement('div');
+    el.className = `toast ${type || ''}`.trim();
+    el.textContent = message;
+    root.appendChild(el);
+    setTimeout(() => {
+      el.style.transition = 'opacity .2s';
+      el.style.opacity = '0';
+      setTimeout(() => el.remove(), 220);
+    }, 3600);
+  }
+
+  function handleError(err) {
+    if (!err) return;
+    if (err.status === 401) return;
+    toast(err.message || '操作失败', 'error');
+  }
+
+  // ---------- 弹窗 ----------
+  function closeModal() {
+    const root = $('#modal-root');
+    if (root) root.innerHTML = '';
+    document.body.style.overflow = '';
+  }
+
+  function openModal(html, options) {
+    closeModal();
+    const wide = options && options.wide;
+    const root = $('#modal-root');
+    root.innerHTML = `<div class="modal-backdrop"><div class="modal ${wide ? 'wide' : ''}">${html}</div></div>`;
+    document.body.style.overflow = 'hidden';
+    const backdrop = $('.modal-backdrop', root);
+    backdrop.addEventListener('mousedown', (e) => {
+      if (e.target === backdrop) closeModal();
+    });
+    $$('[data-close]', root).forEach((btn) => btn.addEventListener('click', closeModal));
+  }
+
+  function confirmDialog(options) {
+    return new Promise((resolve) => {
+      const danger = options.danger;
+      openModal(`
+        <div class="modal-head">
+          <div class="modal-title">${esc(options.title || '请确认')}</div>
+          <button class="modal-close" data-close>&times;</button>
+        </div>
+        <div class="modal-body">
+          <p style="color:var(--ink-2);line-height:1.7;font-size:13.5px">${esc(options.message || '')}</p>
+          ${options.extraHtml || ''}
+        </div>
+        <div class="modal-foot">
+          <button class="btn" data-close>取消</button>
+          <button class="btn ${danger ? 'btn-danger' : 'btn-primary'}" id="confirm-ok">${esc(options.confirmText || '确认')}</button>
+        </div>
+      `);
+      const finish = (value) => {
+        closeModal();
+        resolve(value);
+      };
+      $('#confirm-ok').addEventListener('click', () => {
+        const input = $('#confirm-extra');
+        finish(input ? input.value : true);
+      });
+      $$('[data-close]').forEach((btn) => btn.addEventListener('click', () => finish(false)));
+    });
+  }
+
+  // ---------- 启动 ----------
+  async function boot() {
+    try {
+      const me = await api('/auth/me');
+      state.me = me;
+      if (!me.user) return renderLogin();
+      if (me.user.status !== 'active') return renderPending(me.user);
+      renderShell();
+      window.addEventListener('hashchange', renderRoute);
+      renderRoute();
+    } catch (err) {
+      $('#app').innerHTML = `
+        <div class="pending-wrap"><div class="card pending-card">
+          <div class="pending-icon">!</div>
+          <h2 style="font-size:18px">无法连接服务</h2>
+          <p class="hint" style="margin-top:8px">${esc(err.message || '请检查服务是否已启动')}</p>
+          <button class="btn btn-primary" style="margin-top:18px" onclick="location.reload()">重新加载</button>
+        </div></div>`;
+    }
+  }
+
+  function can(perm) {
+    const user = state.me && state.me.user;
+    return Boolean(user && Array.isArray(user.permissions) && user.permissions.includes(perm));
+  }
+
+  // ---------- 登录 / 待分配 ----------
+  async function renderLogin() {
+    let dev = { users: [] };
+    if (state.me && state.me.devLogin) {
+      try {
+        dev = await api('/auth/dev-users');
+      } catch (e) {
+        dev = { users: [] };
+      }
+    }
+    const params = new URLSearchParams(location.search);
+    const authError = params.get('auth_error');
+    const feishuEnabled = state.me ? state.me.feishuEnabled : false;
+
+    $('#app').innerHTML = `
+      <div class="login-wrap">
+        <aside class="login-hero">
+          <div class="hero-brand">
+            <div class="brand-mark">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M8 2v4M16 2v4M3 10h18"/><path d="M8 15h3"/></svg>
+            </div>
+            <div class="brand-text">
+              <div class="brand-title">会议室预订</div>
+              <div class="brand-sub">Meeting Room</div>
+            </div>
+          </div>
+          <div class="hero-copy">
+            <h1>让每一间会议室，<br>都准时可用。</h1>
+            <p>飞书扫码登录，按 30 分钟时间槽预订；冲突自动候补，大屏实时展示，让会议安排清晰有序。</p>
+            <div class="hero-points">
+              <div class="hero-point"><span class="dot-mark">1</span><div>飞书扫码，一次建档，角色由管理员统一分配</div></div>
+              <div class="hero-point"><span class="dot-mark">2</span><div>时间槽与单次时长可配置，冲突策略一键切换</div></div>
+              <div class="hero-point"><span class="dot-mark">3</span><div>公共展示页免登录，电视插上即可查看</div></div>
+            </div>
+          </div>
+          <div class="hero-foot">ASIA/SHANGHAI · 全量操作审计留痕</div>
+        </aside>
+        <main class="login-panel">
+          <div class="login-card">
+            <h2>欢迎回来</h2>
+            <p class="login-sub">使用飞书扫码登录，首次登录将自动建立账号，等待管理员分配角色后即可预订。</p>
+            ${feishuEnabled
+              ? `<button class="feishu-btn" id="feishu-login">
+                   <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M4 12h10M4 17h7"/></svg>
+                   使用飞书扫码登录
+                 </button>`
+              : `<div class="auth-error">飞书登录未配置（FEISHU_APP_ID / FEISHU_APP_SECRET），当前仅可使用本地模拟登录。</div>`}
+            ${authError ? `<div class="auth-error">${esc(authError)}</div>` : ''}
+            ${dev.users && dev.users.length ? `
+              <div class="dev-box">
+                <div class="dev-title">本地模拟登录 · 开发模式</div>
+                <div class="dev-users" id="dev-users">
+                  ${dev.users.map((u) => `
+                    <button class="dev-user" data-open-id="${esc(u.open_id)}">
+                      <span>
+                        <strong>${esc(u.name)}</strong>
+                        <span>${esc(u.role_name || '未分配角色')}${u.status === 'pending' ? ' · 待分配' : ''}</span>
+                      </span>
+                      <span class="badge ${u.status === 'active' ? 'badge-teal' : 'badge-amber'}">${u.status === 'active' ? '进入' : '体验待分配'}</span>
+                    </button>`).join('')}
+                </div>
+                <div class="dev-new">
+                  <input class="input" id="dev-name" placeholder="模拟新用户姓名，如：陈新" maxlength="20">
+                  <button class="btn" id="dev-create">新用户登录</button>
+                </div>
+              </div>` : ''}
+          </div>
+        </main>
+      </div>`;
+
+    const feishuBtn = $('#feishu-login');
+    if (feishuBtn) {
+      feishuBtn.addEventListener('click', () => {
+        location.href = `${BASE}/api/auth/feishu/start`;
+      });
+    }
+    $$('.dev-user').forEach((btn) => {
+      btn.addEventListener('click', () => devLogin({ openId: btn.dataset.openId }));
+    });
+    const createBtn = $('#dev-create');
+    if (createBtn) {
+      createBtn.addEventListener('click', () => {
+        const name = $('#dev-name').value.trim();
+        if (!name) return toast('请填写姓名', 'warn');
+        devLogin({ name });
+      });
+    }
+  }
+
+  async function devLogin(payload) {
+    try {
+      await api('/auth/dev-login', { method: 'POST', body: payload });
+      toast('登录成功', 'success');
+      window.location.href = `${BASE}/`;
+    } catch (err) {
+      handleError(err);
+    }
+  }
+
+  function renderPending(user) {
+    $('#app').innerHTML = `
+      <div class="pending-wrap">
+        <div class="card pending-card">
+          <div class="pending-icon">…</div>
+          <h2 style="font-size:19px">账号已登记</h2>
+          <p class="hint" style="margin-top:10px;line-height:1.8">
+            ${esc(user.name)}，你的飞书账号已建立。<br>
+            请联系管理员在「用户与角色」中为你分配角色，分配后刷新即可使用。
+          </p>
+          <div style="display:flex;gap:10px;justify-content:center;margin-top:22px">
+            <button class="btn btn-primary" id="pending-refresh">刷新状态</button>
+            <button class="btn" id="pending-logout">退出登录</button>
+          </div>
+          <p class="hint" style="margin-top:16px">open_id：${esc(user.openId || '')}</p>
+        </div>
+      </div>`;
+    $('#pending-refresh').addEventListener('click', boot);
+    $('#pending-logout').addEventListener('click', logout);
+  }
+
+  async function logout() {
+    try {
+      await api('/auth/logout', { method: 'POST' });
+    } catch (e) {
+      /* ignore */
+    }
+    state.me = null;
+    location.href = `${BASE}/`;
+  }
+
+  // ---------- 主框架 ----------
+  function navItems() {
+    const items = [{ key: 'book', label: '预订' }];
+    if (can('room:read') || can('room:create') || can('room:update')) items.push({ key: 'rooms', label: '会议室' });
+    if (can('user:read')) items.push({ key: 'users', label: '用户' });
+    if (can('role:read')) items.push({ key: 'roles', label: '角色' });
+    if (can('audit:read')) items.push({ key: 'audit', label: '审计' });
+    if (can('settings:read')) items.push({ key: 'settings', label: '系统配置' });
+    return items;
+  }
+
+  function renderShell() {
+    const user = state.me.user;
+    const items = navItems();
+    $('#app').innerHTML = `
+      <div class="app-shell">
+        <header class="topbar">
+          <div class="topbar-inner">
+            <div class="brand">
+              <div class="brand-mark">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M8 2v4M16 2v4M3 10h18"/><path d="M8 15h3"/></svg>
+              </div>
+              <div class="brand-text">
+                <div class="brand-title">会议室预订</div>
+                <div class="brand-sub">Meeting Room</div>
+              </div>
+            </div>
+            <nav class="nav" id="nav">
+              ${items.map((item) => `<a href="#/${item.key}" data-route="${item.key}">${item.label}</a>`).join('')}
+            </nav>
+            <div class="topbar-right">
+              <a class="ghost-link" href="${BASE}/display" target="_blank" rel="noopener">展示页 ↗</a>
+              <div class="user-chip">
+                <div class="avatar">${esc((user.name || '?').slice(0, 1))}</div>
+                <div class="user-text">
+                  <strong>${esc(user.name)}</strong>
+                  <span>${esc(user.roleName || '未分配角色')}</span>
+                </div>
+              </div>
+              <button class="btn btn-ghost btn-sm" id="logout-btn">退出</button>
+            </div>
+          </div>
+        </header>
+        <main class="page" id="view"></main>
+      </div>`;
+    $('#logout-btn').addEventListener('click', logout);
+  }
+
+  function currentRoute() {
+    const hash = location.hash.replace(/^#\/?/, '');
+    return hash || 'book';
+  }
+
+  function renderRoute() {
+    const items = navItems();
+    const allowed = items.map((i) => i.key);
+    let route = currentRoute();
+    if (!allowed.includes(route)) {
+      route = 'book';
+      location.hash = '#/book';
+      return;
+    }
+    state.route = route;
+    $$('#nav a').forEach((a) => a.classList.toggle('active', a.dataset.route === route));
+    if (route === 'book') renderBook();
+    else if (route === 'rooms') renderRooms();
+    else if (route === 'users') renderUsers();
+    else if (route === 'roles') renderRoles();
+    else if (route === 'audit') renderAudit();
+    else if (route === 'settings') renderSettings();
+  }
+
+  function loadingView() {
+    $('#view').innerHTML = '<div class="empty">正在加载…</div>';
+  }
+
+  // ---------- 预订页 ----------
+  async function renderBook() {
+    loadingView();
+    try {
+      const data = await api(`/reservations/grid?date=${state.date}`);
+      state.grid = data;
+      $('#view').innerHTML = bookHTML(data);
+      bindBook(data);
+    } catch (err) {
+      handleError(err);
+    }
+  }
+
+  function bookHTML(data) {
+    const rules = data.rules;
+    const winStart = timeToMin(rules.workStart);
+    const winEnd = timeToMin(rules.workEnd);
+    const span = winEnd - winStart;
+    const slot = rules.slotMinutes;
+    const pct = (min) => ((min - winStart) / span) * 100;
+
+    const hours = [];
+    for (let m = Math.ceil(winStart / 60) * 60; m <= winEnd; m += 60) hours.push(m);
+    const gridLines = [];
+    for (let m = winStart + slot; m < winEnd; m += slot) gridLines.push(m);
+
+    const roomRows = data.rooms.map((room) => {
+      const openS = Math.max(timeToMin(room.openStart), winStart);
+      const openE = Math.min(timeToMin(room.openEnd), winEnd);
+      const outside = [];
+      if (openS > winStart) outside.push(`<div class="outside" style="left:0;width:${pct(openS)}%"></div>`);
+      if (openE < winEnd) outside.push(`<div class="outside" style="left:${pct(openE)}%;right:0"></div>`);
+
+      const blocks = room.reservations.map((r) => {
+        const s = Math.max(minsOfTs(r.startAt), winStart);
+        const e = Math.min(minsOfTs(r.endAt), winEnd);
+        if (e <= s) return '';
+        const own = r.userId === state.me.user.id;
+        const cls = r.status === 'waitlist' ? 'waitlist' : `confirmed ${own ? 'own' : ''}`;
+        return `<div class="block ${cls}" data-res="${r.id}"
+          style="left:${pct(s)}%;width:${Math.max(1.5, ((e - s) / span) * 100)}%"
+          title="${esc(r.title)} · ${esc(r.userName)} · ${esc(r.startTime)}–${esc(r.endTime)}${r.status === 'waitlist' ? ` · 候补第 ${r.queuePosition} 位` : ''}">
+          <span class="b-title">${esc(r.title)}</span>
+          <span class="b-sub">${esc(r.startTime)}–${esc(r.endTime)} · ${esc(r.userName)}${r.status === 'waitlist' ? ' · 候补' : ''}</span>
+        </div>`;
+      }).join('');
+
+      return `
+        <div class="room-row">
+          <div class="room-meta">
+            <div class="room-name">${esc(room.name)}${room.capacity ? `<span class="tag">${room.capacity} 人</span>` : ''}</div>
+            <div class="room-loc">${esc(room.location || '未填写位置')} · ${esc(room.openStart)}–${esc(room.openEnd)}</div>
+            <div class="room-eq">${esc((room.equipment || []).join(' · ') || '暂无设备信息')}</div>
+          </div>
+          <div class="track" data-room="${room.id}" data-date="${data.date}">
+            ${gridLines.map((m) => `<div class="grid-line ${m % 60 === 0 ? 'hour' : ''}" style="left:${pct(m)}%"></div>`).join('')}
+            ${outside.join('')}
+            ${blocks}
+          </div>
+        </div>`;
+    }).join('');
+
+    const mine = data.myReservations
+      .filter((r) => r.endAt >= data.now)
+      .sort((a, b) => a.startAt - b.startAt);
+
+    const mineHTML = mine.length
+      ? mine.map((r) => `
+        <div class="mine-item">
+          <div class="mine-time">${esc(r.date === todayStr() ? '今天' : r.date.slice(5))}<br>${esc(r.startTime)}–${esc(r.endTime)}</div>
+          <div class="mine-main">
+            <div class="mine-title">${esc(r.title)}</div>
+            <div class="mine-sub">${esc(r.roomName)} · ${esc(r.roomLocation || '')}${r.attendees ? ` · ${r.attendees} 人` : ''}</div>
+          </div>
+          ${r.status === 'waitlist' ? `<span class="badge badge-amber">候补第 ${r.queuePosition} 位</span>` : '<span class="badge badge-teal">已确认</span>'}
+          <div class="row-actions">
+            <button class="btn btn-sm" data-edit="${r.id}">修改</button>
+            <button class="btn btn-sm btn-danger" data-cancel="${r.id}">取消</button>
+          </div>
+        </div>`).join('')
+      : '<div class="empty"><strong>暂无即将开始的预订</strong>点击上方时间轴空白处即可快速预订</div>';
+
+    const ruleText = `时间槽 ${slot} 分钟 · 单次最长 ${rules.maxDurationMinutes} 分钟 · 冲突策略：${rules.conflictStrategy === 'waitlist' ? '排队候补' : '拒绝'} · 时区 Asia/Shanghai`;
+
+    return `
+      <div class="page-head">
+        <div>
+          <h1>会议室预订</h1>
+          <p class="sub">${esc(dateLabel(data.date))} · 点击时间轴空白处快速预订</p>
+        </div>
+        <div class="head-actions">
+          <div class="date-nav">
+            <button class="icon-btn" id="date-prev" title="前一天">‹</button>
+            <input type="date" class="input" id="date-input" value="${data.date}">
+            <button class="icon-btn" id="date-next" title="后一天">›</button>
+            <button class="btn btn-sm btn-ghost" id="date-today">今天</button>
+          </div>
+          <button class="btn btn-primary" id="btn-new">+ 新建预订</button>
+        </div>
+      </div>
+      <div class="legend">
+        <span><i class="dot confirmed"></i>已确认</span>
+        <span><i class="dot waitlist"></i>候补</span>
+        <span><i class="dot closed"></i>非开放时段</span>
+        <span>${esc(ruleText)}</span>
+      </div>
+      <div class="card board">
+        <div class="board-head">
+          <div>
+            <div class="card-title">会议室占用情况</div>
+            <div class="card-sub">深色块为本人预订，点击任意预订查看详情</div>
+          </div>
+          <div class="badge badge-gray">${data.rooms.length} 间会议室</div>
+        </div>
+        <div class="board-body">
+          <div class="timeline">
+            <div class="tl-head">
+              ${hours.map((m, i) => `<span class="hour ${i === 0 ? 'first' : ''}" style="left:${pct(m)}%">${minsToTime(m)}</span>`).join('')}
+            </div>
+            ${roomRows || '<div class="empty"><strong>暂无启用中的会议室</strong>请联系管理员在后台添加</div>'}
+          </div>
+        </div>
+        <div class="board-foot">
+          <span>${esc(ruleText)}</span>
+          <span>仅显示 ${esc(data.date)} 的预订</span>
+        </div>
+      </div>
+      <div class="card mine-card">
+        <div class="card-head">
+          <div>
+            <div class="card-title">我的预订</div>
+            <div class="card-sub">即将开始与候补中的预订</div>
+          </div>
+          <span class="badge badge-gray">${mine.length} 条</span>
+        </div>
+        <div class="mine-list">${mineHTML}</div>
+      </div>`;
+  }
+
+  function bindBook(data) {
+    $('#date-prev').addEventListener('click', () => {
+      state.date = addDays(state.date, -1);
+      renderBook();
+    });
+    $('#date-next').addEventListener('click', () => {
+      state.date = addDays(state.date, 1);
+      renderBook();
+    });
+    $('#date-today').addEventListener('click', () => {
+      state.date = todayStr();
+      renderBook();
+    });
+    $('#date-input').addEventListener('change', (e) => {
+      if (e.target.value) {
+        state.date = e.target.value;
+        renderBook();
+      }
+    });
+    $('#btn-new').addEventListener('click', () => {
+      const first = data.rooms[0];
+      openBookingModal({ date: state.date, roomId: first ? first.id : null });
+    });
+
+    const board = $('.board-body');
+    board.addEventListener('click', (e) => {
+      const block = e.target.closest('.block');
+      if (block) {
+        openReservationDetail(Number(block.dataset.res));
+        return;
+      }
+      const track = e.target.closest('.track');
+      if (!track) return;
+      const room = data.rooms.find((r) => r.id === Number(track.dataset.room));
+      if (!room) return;
+      const rect = track.getBoundingClientRect();
+      const ratio = Math.min(0.9999, Math.max(0, (e.clientX - rect.left) / rect.width));
+      const winStart = timeToMin(data.rules.workStart);
+      const winEnd = timeToMin(data.rules.workEnd);
+      let minute = winStart + ratio * (winEnd - winStart);
+      minute = Math.floor(minute / data.rules.slotMinutes) * data.rules.slotMinutes;
+      const openS = timeToMin(room.openStart);
+      const openE = timeToMin(room.openEnd);
+      if (minute < openS || minute >= openE) {
+        toast('该时段不在会议室开放时间内', 'warn');
+        return;
+      }
+      if (minute < nowMinutes() && state.date === todayStr()) {
+        toast('该时段已过去，请选择之后的时间', 'warn');
+        return;
+      }
+      openBookingModal({ date: state.date, roomId: room.id, startTime: minsToTime(minute) });
+    });
+
+    $$('[data-edit]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const item = findReservation(Number(btn.dataset.edit));
+        if (item) openBookingModal({ date: item.date, roomId: item.roomId, reservation: item });
+      });
+    });
+    $$('[data-cancel]').forEach((btn) => {
+      btn.addEventListener('click', () => cancelReservationFlow(findReservation(Number(btn.dataset.cancel))));
+    });
+  }
+
+  function findReservation(id) {
+    if (!state.grid) return null;
+    const all = (state.grid.rooms || []).flatMap((r) => r.reservations || []);
+    return all.find((r) => r.id === id)
+      || (state.grid.myReservations || []).find((r) => r.id === id)
+      || null;
+  }
+
+  function roomOptionLabel(room) {
+    return `${room.name}${room.location ? `（${room.location}）` : ''}${room.capacity ? ` · ${room.capacity} 人` : ''}`;
+  }
+
+  function openBookingModal(opts) {
+    const data = state.grid;
+    if (!data || !data.rooms.length) {
+      toast('暂无可预订的会议室', 'warn');
+      return;
+    }
+    const rules = data.rules;
+    const slot = rules.slotMinutes;
+    const editing = opts.reservation || null;
+    const roomId = opts.roomId || data.rooms[0].id;
+    const date = opts.date || state.date;
+    const isEdit = Boolean(editing);
+
+    openModal(`
+      <div class="modal-head">
+        <div class="modal-title">${isEdit ? '修改预订' : '新建预订'}</div>
+        <button class="modal-close" data-close>&times;</button>
+      </div>
+      <form id="booking-form">
+        <div class="modal-body">
+          <div class="form-grid cols-2">
+            <div class="field">
+              <label>会议室</label>
+              <select class="input" id="bk-room" ${isEdit ? 'disabled' : ''}>
+                ${data.rooms.map((room) => `<option value="${room.id}" ${room.id === roomId ? 'selected' : ''}>${esc(roomOptionLabel(room))}</option>`).join('')}
+              </select>
+            </div>
+            <div class="field">
+              <label>日期</label>
+              <input type="date" class="input" id="bk-date" value="${esc(date)}" ${isEdit ? 'disabled' : ''}>
+            </div>
+            <div class="field">
+              <label>开始时间</label>
+              <select class="input" id="bk-start"></select>
+            </div>
+            <div class="field">
+              <label>时长</label>
+              <select class="input" id="bk-duration"></select>
+            </div>
+            <div class="field">
+              <label>会议主题 <span style="color:var(--danger)">*</span></label>
+              <input class="input" id="bk-title" maxlength="60" placeholder="如：产品周会" value="${esc(editing ? editing.title : '')}">
+            </div>
+            <div class="field">
+              <label>参会人数</label>
+              <input type="number" class="input" id="bk-attendees" min="0" step="1" value="${editing && editing.attendees ? editing.attendees : ''}" placeholder="可选">
+            </div>
+          </div>
+          <div class="form-grid" style="margin-top:14px">
+            <div class="field">
+              <label>备注</label>
+              <textarea class="input" id="bk-note" maxlength="200" placeholder="可选，例如：需要提前准备白板笔">${esc(editing ? editing.note : '')}</textarea>
+            </div>
+          </div>
+          <p class="hint" id="bk-hint" style="margin-top:12px"></p>
+          <div class="form-error" id="bk-error"></div>
+        </div>
+        <div class="modal-foot">
+          <button type="button" class="btn" data-close>取消</button>
+          <button type="submit" class="btn btn-primary">${isEdit ? '保存修改' : '提交预订'}</button>
+        </div>
+      </form>
+    `);
+
+    const roomSel = $('#bk-room');
+    const dateInput = $('#bk-date');
+    const startSel = $('#bk-start');
+    const durSel = $('#bk-duration');
+    const hintEl = $('#bk-hint');
+    const errEl = $('#bk-error');
+
+    const getRoom = () => data.rooms.find((r) => r.id === Number(roomSel.value));
+
+    function refreshStart(preferred) {
+      const room = getRoom();
+      const openS = timeToMin(room.openStart);
+      const openE = timeToMin(room.openEnd);
+      const dateVal = dateInput.value;
+      const isToday = dateVal === todayStr();
+      const opts2 = [];
+      for (let m = openS; m < openE; m += slot) {
+        if (isToday && m <= nowMinutes()) continue;
+        opts2.push(m);
+      }
+      if (!opts2.length) {
+        startSel.innerHTML = '<option value="">当日已无可预订时段</option>';
+        startSel.dataset.min = String(openS);
+        refreshDuration();
+        return;
+      }
+      const current = preferred || (editing ? timeToMin(editing.startTime) : opts2[0]);
+      startSel.innerHTML = opts2.map((m) => `<option value="${minsToTime(m)}">${minsToTime(m)}</option>`).join('');
+      startSel.value = opts2.includes(current) ? minsToTime(current) : minsToTime(opts2[0]);
+      refreshDuration();
+    }
+
+    function refreshDuration() {
+      const room = getRoom();
+      const startVal = startSel.value;
+      if (!startVal) {
+        durSel.innerHTML = '<option value="">—</option>';
+        updateHint();
+        return;
+      }
+      const startM = timeToMin(startVal);
+      const maxDur = Math.min(rules.maxDurationMinutes, timeToMin(room.openEnd) - startM);
+      const list = [];
+      for (let d = slot; d <= maxDur; d += slot) list.push(d);
+      const want = editing ? Math.round((editing.endAt - editing.startAt) / 60000) : (list.includes(60) ? 60 : slot);
+      durSel.innerHTML = list.map((d) => `<option value="${d}">${d} 分钟 · 至 ${minsToTime(startM + d)}</option>`).join('');
+      durSel.value = String(list.includes(want) ? want : (list[0] || ''));
+      updateHint();
+    }
+
+    function updateHint() {
+      const room = getRoom();
+      hintEl.textContent = `开放时段 ${room.openStart}–${room.openEnd} · ${slot} 分钟/槽 · 单次最长 ${rules.maxDurationMinutes} 分钟 · 冲突时${rules.conflictStrategy === 'waitlist' ? '进入候补队列' : '拒绝并提示冲突'}`;
+    }
+
+    roomSel.addEventListener('change', () => refreshStart());
+    dateInput.addEventListener('change', () => refreshStart());
+    startSel.addEventListener('change', refreshDuration);
+
+    // 编辑时优先保留原有开始时间
+    if (editing) {
+      const room = getRoom();
+      const openS = timeToMin(room.openStart);
+      const openE = timeToMin(room.openEnd);
+      const list = [];
+      for (let m = openS; m < openE; m += slot) list.push(minsToTime(m));
+      if (!list.includes(editing.startTime)) list.push(editing.startTime);
+      startSel.innerHTML = list.map((t) => `<option value="${t}">${t}</option>`).join('');
+      startSel.value = editing.startTime;
+      refreshDuration();
+    } else {
+      refreshStart(opts.startTime ? timeToMin(opts.startTime) : undefined);
+    }
+
+    $('#booking-form').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      errEl.textContent = '';
+      const duration = Number(durSel.value);
+      if (!startSel.value || !duration) {
+        errEl.textContent = '请选择有效的开始时间与时长';
+        return;
+      }
+      const body = {
+        roomId: Number(roomSel.value),
+        date: dateInput.value,
+        startTime: startSel.value,
+        endTime: minsToTime(timeToMin(startSel.value) + duration),
+        title: $('#bk-title').value.trim(),
+        attendees: Number($('#bk-attendees').value || 0),
+        note: $('#bk-note').value.trim(),
+      };
+      if (!body.title) {
+        errEl.textContent = '请填写会议主题';
+        return;
+      }
+      const submitBtn = e.target.querySelector('button[type="submit"]');
+      submitBtn.disabled = true;
+      try {
+        const res = editing
+          ? await api(`/reservations/${editing.id}`, { method: 'PUT', body })
+          : await api('/reservations', { method: 'POST', body });
+        closeModal();
+        toast(res.message || '操作成功', res.waitlisted ? 'warn' : 'success');
+        if (res.waitlisted) toast('已进入候补队列，有空位时自动转正', 'warn');
+        state.date = body.date;
+        if (state.route === 'book') renderBook();
+      } catch (err) {
+        submitBtn.disabled = false;
+        if (err.extra && Array.isArray(err.extra.conflicts)) {
+          const detail = err.extra.conflicts.map((c) => `${c.startTime}–${c.endTime} ${c.title}`).join('；');
+          errEl.textContent = `${err.message}（${detail}）`;
+        } else {
+          errEl.textContent = err.message;
+        }
+      }
+    });
+  }
+
+  async function openReservationDetail(id) {
+    let item = findReservation(id);
+    if (!item) {
+      try {
+        item = (await api(`/reservations/${id}`)).reservation;
+      } catch (err) {
+        handleError(err);
+        return;
+      }
+    }
+    const own = item.userId === state.me.user.id;
+    const editable = item.status !== 'cancelled' && (own || can('reservation:update'));
+    const cancelable = item.status !== 'cancelled' && (own || can('reservation:delete'));
+    openModal(`
+      <div class="modal-head">
+        <div class="modal-title">预订详情</div>
+        <button class="modal-close" data-close>&times;</button>
+      </div>
+      <div class="modal-body">
+        <dl class="detail-list">
+          <dt>会议主题</dt><dd>${esc(item.title)}</dd>
+          <dt>会议室</dt><dd>${esc(item.roomName)} ${esc(item.roomLocation ? `· ${item.roomLocation}` : '')}</dd>
+          <dt>时间</dt><dd>${esc(item.date)} ${esc(item.startTime)}–${esc(item.endTime)}</dd>
+          <dt>预订人</dt><dd>${esc(item.userName)}</dd>
+          <dt>参会人数</dt><dd>${item.attendees ? `${item.attendees} 人` : '未填写'}</dd>
+          <dt>状态</dt><dd>${item.status === 'confirmed'
+            ? '<span class="badge badge-teal">已确认</span>'
+            : item.status === 'waitlist'
+              ? `<span class="badge badge-amber">候补第 ${item.queuePosition} 位</span>`
+              : '<span class="badge badge-gray">已取消</span>'}</dd>
+          ${item.note ? `<dt>备注</dt><dd>${esc(item.note)}</dd>` : ''}
+          ${item.cancelReason ? `<dt>取消原因</dt><dd>${esc(item.cancelReason)}</dd>` : ''}
+        </dl>
+      </div>
+      <div class="modal-foot">
+        <button class="btn" data-close>关闭</button>
+        ${editable ? `<button class="btn" id="detail-edit">修改</button>` : ''}
+        ${cancelable ? `<button class="btn btn-danger" id="detail-cancel">取消预订</button>` : ''}
+      </div>
+    `);
+    const editBtn = $('#detail-edit');
+    if (editBtn) {
+      editBtn.addEventListener('click', () => {
+        closeModal();
+        openBookingModal({ date: item.date, roomId: item.roomId, reservation: item });
+      });
+    }
+    const cancelBtn = $('#detail-cancel');
+    if (cancelBtn) {
+      cancelBtn.addEventListener('click', () => {
+        closeModal();
+        cancelReservationFlow(item);
+      });
+    }
+  }
+
+  async function cancelReservationFlow(item) {
+    if (!item) return;
+    const reason = await confirmDialog({
+      title: '取消预订',
+      message: `确认取消「${item.title}」（${item.date} ${item.startTime}–${item.endTime}）吗？`,
+      extraHtml: '<div class="field" style="margin-top:14px"><label>取消原因（可选）</label><input class="input" id="confirm-extra" maxlength="100" placeholder="如：会议改期"></div>',
+      confirmText: '确认取消',
+      danger: true,
+    });
+    if (reason === false) return;
+    try {
+      const res = await api(`/reservations/${item.id}/cancel`, {
+        method: 'POST',
+        body: { reason: reason === true ? '' : reason },
+      });
+      toast(res.message || '已取消预订', 'success');
+      if (state.route === 'book') renderBook();
+      else renderRoute();
+    } catch (err) {
+      handleError(err);
+    }
+  }
+
+  // ---------- 会议室管理 ----------
+  async function renderRooms() {
+    loadingView();
+    try {
+      const data = await api('/rooms?includeDisabled=1');
+      state.rooms = data.rooms;
+      const rows = data.rooms.map((room) => `
+        <tr>
+          <td>
+            <div class="cell-title">${esc(room.name)}</div>
+            <div class="cell-sub">${esc(room.location || '未填写位置')}</div>
+          </td>
+          <td>${room.capacity ? `${room.capacity} 人` : '—'}</td>
+          <td><div class="chip-row">${(room.equipment || []).map((e) => `<span class="tag">${esc(e)}</span>`).join('') || '—'}</div></td>
+          <td>${esc(room.openStart)}–${esc(room.openEnd)}</td>
+          <td>${room.status === 'active' ? '<span class="badge badge-green">启用</span>' : '<span class="badge badge-gray">停用</span>'}</td>
+          <td>
+            <div class="row-actions">
+              <button class="btn btn-sm" data-room-edit="${room.id}">编辑</button>
+              ${room.status === 'active'
+                ? `<button class="btn btn-sm btn-danger" data-room-del="${room.id}">停用</button>`
+                : `<button class="btn btn-sm" data-room-enable="${room.id}">启用</button>`}
+            </div>
+          </td>
+        </tr>`).join('');
+
+      $('#view').innerHTML = `
+        <div class="page-head">
+          <div>
+            <h1>会议室管理</h1>
+            <p class="sub">维护会议室名称、位置、设备、容纳人数与开放时段；停用为软删除，历史记录保留</p>
+          </div>
+          ${can('room:create') ? '<button class="btn btn-primary" id="room-new">+ 新增会议室</button>' : ''}
+        </div>
+        <div class="card">
+          <div class="table-wrap">
+            <table class="data">
+              <thead><tr><th>会议室</th><th>容纳</th><th>设备</th><th>开放时段</th><th>状态</th><th style="width:150px">操作</th></tr></thead>
+              <tbody>${rows || '<tr><td colspan="6"><div class="empty"><strong>暂无会议室</strong>点击右上角新增</div></td></tr>'}</tbody>
+            </table>
+          </div>
+        </div>`;
+
+      const newBtn = $('#room-new');
+      if (newBtn) newBtn.addEventListener('click', () => openRoomModal(null));
+      $$('[data-room-edit]').forEach((btn) => btn.addEventListener('click', () => {
+        openRoomModal(state.rooms.find((r) => r.id === Number(btn.dataset.roomEdit)));
+      }));
+      $$('[data-room-del]').forEach((btn) => btn.addEventListener('click', async () => {
+        const room = state.rooms.find((r) => r.id === Number(btn.dataset.roomDel));
+        if (!room) return;
+        const ok = await confirmDialog({
+          title: '停用会议室',
+          message: `确认停用「${room.name}」吗？停用为软删除：会议室不再出现在预订与展示页，历史预订与审计记录完整保留，可随时重新启用。`,
+          confirmText: '停用',
+          danger: true,
+        });
+        if (!ok) return;
+        try {
+          const res = await api(`/rooms/${room.id}`, { method: 'DELETE' });
+          toast(res.message || '已停用', 'success');
+          renderRooms();
+        } catch (err) {
+          handleError(err);
+        }
+      }));
+      $$('[data-room-enable]').forEach((btn) => btn.addEventListener('click', async () => {
+        const room = state.rooms.find((r) => r.id === Number(btn.dataset.roomEnable));
+        if (!room) return;
+        try {
+          await api(`/rooms/${room.id}`, { method: 'PUT', body: { status: 'active' } });
+          toast('已重新启用', 'success');
+          renderRooms();
+        } catch (err) {
+          handleError(err);
+        }
+      }));
+    } catch (err) {
+      handleError(err);
+    }
+  }
+
+  function openRoomModal(room) {
+    const editing = Boolean(room);
+    const defaults = state.grid ? state.grid.rules : { workStart: '08:00', workEnd: '20:00' };
+    const value = room || {
+      name: '', location: '', capacity: '', equipment: [],
+      openStart: defaults.workStart, openEnd: defaults.workEnd, status: 'active', sortOrder: 0,
+    };
+    openModal(`
+      <div class="modal-head">
+        <div class="modal-title">${editing ? '编辑会议室' : '新增会议室'}</div>
+        <button class="modal-close" data-close>&times;</button>
+      </div>
+      <form id="room-form">
+        <div class="modal-body">
+          <div class="form-grid cols-2">
+            <div class="field"><label>名称 <span style="color:var(--danger)">*</span></label>
+              <input class="input" id="rm-name" maxlength="40" value="${esc(value.name)}" placeholder="如：星辰会议室"></div>
+            <div class="field"><label>位置</label>
+              <input class="input" id="rm-location" maxlength="60" value="${esc(value.location)}" placeholder="如：3F-301"></div>
+            <div class="field"><label>容纳人数</label>
+              <input type="number" class="input" id="rm-capacity" min="0" max="500" value="${value.capacity || ''}" placeholder="如：12"></div>
+            <div class="field"><label>排序</label>
+              <input type="number" class="input" id="rm-sort" value="${value.sortOrder || 0}"></div>
+            <div class="field"><label>开放开始</label>
+              <input type="time" class="input" id="rm-open-start" value="${esc(value.openStart)}"></div>
+            <div class="field"><label>开放结束</label>
+              <input type="time" class="input" id="rm-open-end" value="${esc(value.openEnd)}"></div>
+          </div>
+          <div class="form-grid" style="margin-top:14px">
+            <div class="field">
+              <label>设备（逗号分隔，可点击下方快捷标签）</label>
+              <input class="input" id="rm-equipment" value="${esc((value.equipment || []).join('，'))}" placeholder="投影，视频会议，白板">
+              <div class="chip-row" id="rm-equip-chips" style="margin-top:8px">
+                ${['投影', '视频会议', '白板', '电视', '音响', '电话会议', '无线投屏'].map((x) => `<button type="button" class="chip" data-eq="${x}">+ ${x}</button>`).join('')}
+              </div>
+            </div>
+            <div class="field">
+              <label>状态</label>
+              <select class="input" id="rm-status">
+                <option value="active" ${value.status === 'active' ? 'selected' : ''}>启用（可预订）</option>
+                <option value="disabled" ${value.status === 'disabled' ? 'selected' : ''}>停用（不展示）</option>
+              </select>
+            </div>
+          </div>
+          <div class="form-error" id="rm-error" style="margin-top:10px"></div>
+        </div>
+        <div class="modal-foot">
+          <button type="button" class="btn" data-close>取消</button>
+          <button type="submit" class="btn btn-primary">${editing ? '保存' : '创建'}</button>
+        </div>
+      </form>
+    `);
+    $$('#rm-equip-chips .chip').forEach((chip) => {
+      chip.addEventListener('click', () => {
+        const input = $('#rm-equipment');
+        const tokens = input.value.split(/[,，、]/).map((x) => x.trim()).filter(Boolean);
+        if (tokens.includes(chip.dataset.eq)) return;
+        tokens.push(chip.dataset.eq);
+        input.value = tokens.join('，');
+      });
+    });
+    $('#room-form').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const errEl = $('#rm-error');
+      errEl.textContent = '';
+      const body = {
+        name: $('#rm-name').value.trim(),
+        location: $('#rm-location').value.trim(),
+        capacity: Number($('#rm-capacity').value || 0),
+        sortOrder: Number($('#rm-sort').value || 0),
+        equipment: $('#rm-equipment').value,
+        openStart: $('#rm-open-start').value,
+        openEnd: $('#rm-open-end').value,
+        status: $('#rm-status').value,
+      };
+      if (!body.name) {
+        errEl.textContent = '请填写会议室名称';
+        return;
+      }
+      try {
+        if (editing) await api(`/rooms/${room.id}`, { method: 'PUT', body });
+        else await api('/rooms', { method: 'POST', body });
+        closeModal();
+        toast(editing ? '已保存' : '已创建', 'success');
+        renderRooms();
+      } catch (err) {
+        errEl.textContent = err.message;
+      }
+    });
+  }
+
+  // ---------- 用户管理 ----------
+  async function renderUsers() {
+    loadingView();
+    try {
+      const data = await api('/users');
+      state.users = data.items;
+      state.roles = data.roles;
+      const rows = data.items.map((u) => `
+        <tr>
+          <td>
+            <div style="display:flex;align-items:center;gap:10px">
+              <div class="avatar" style="width:30px;height:30px;font-size:12px">${esc((u.name || '?').slice(0, 1))}</div>
+              <div>
+                <div class="cell-title">${esc(u.name)}</div>
+                <div class="cell-sub">${esc(u.department || '—')}</div>
+              </div>
+            </div>
+          </td>
+          <td><span class="cell-sub" style="font-family:monospace">${esc(u.openId || '—')}</span></td>
+          <td>${u.roleName ? `<span class="badge badge-teal">${esc(u.roleName)}</span>` : '<span class="badge badge-amber">未分配</span>'}</td>
+          <td>${u.status === 'active' ? '<span class="badge badge-green">启用</span>' : u.status === 'pending' ? '<span class="badge badge-amber">待分配</span>' : '<span class="badge badge-gray">停用</span>'}</td>
+          <td class="cell-sub">${u.lastLoginAt ? new Date(u.lastLoginAt).toLocaleString('zh-CN', { timeZone: 'Asia/Shanghai' }) : '从未登录'}</td>
+          <td>
+            <div class="row-actions">
+              <button class="btn btn-sm" data-user-edit="${u.id}">编辑</button>
+              <button class="btn btn-sm btn-danger" data-user-del="${u.id}">删除</button>
+            </div>
+          </td>
+        </tr>`).join('');
+      $('#view').innerHTML = `
+        <div class="page-head">
+          <div>
+            <h1>用户与角色</h1>
+            <p class="sub">飞书首次登录自动建档，管理员在此分配角色并启用账号</p>
+          </div>
+          ${can('user:create') ? '<button class="btn btn-primary" id="user-new">+ 新增用户</button>' : ''}
+        </div>
+        <div class="card">
+          <div class="table-wrap">
+            <table class="data">
+              <thead><tr><th>用户</th><th>飞书 Open ID</th><th>角色</th><th>状态</th><th>最近登录</th><th style="width:150px">操作</th></tr></thead>
+              <tbody>${rows || '<tr><td colspan="6"><div class="empty"><strong>暂无用户</strong>员工使用飞书扫码后会自动出现</div></td></tr>'}</tbody>
+            </table>
+          </div>
+        </div>`;
+      const newBtn = $('#user-new');
+      if (newBtn) newBtn.addEventListener('click', () => openUserModal(null));
+      $$('[data-user-edit]').forEach((btn) => btn.addEventListener('click', () => {
+        openUserModal(state.users.find((u) => u.id === Number(btn.dataset.userEdit)));
+      }));
+      $$('[data-user-del]').forEach((btn) => btn.addEventListener('click', async () => {
+        const user = state.users.find((u) => u.id === Number(btn.dataset.userDel));
+        if (!user) return;
+        const ok = await confirmDialog({
+          title: '删除用户',
+          message: `确认删除「${user.name}」吗？若存在历史预订将无法删除，建议改为停用。`,
+          confirmText: '删除',
+          danger: true,
+        });
+        if (!ok) return;
+        try {
+          await api(`/users/${user.id}`, { method: 'DELETE' });
+          toast('已删除', 'success');
+          renderUsers();
+        } catch (err) {
+          handleError(err);
+        }
+      }));
+    } catch (err) {
+      handleError(err);
+    }
+  }
+
+  function openUserModal(user) {
+    const editing = Boolean(user);
+    const value = user || { name: '', openId: '', email: '', department: '', roleId: '', status: 'pending' };
+    openModal(`
+      <div class="modal-head">
+        <div class="modal-title">${editing ? '编辑用户' : '新增用户'}</div>
+        <button class="modal-close" data-close>&times;</button>
+      </div>
+      <form id="user-form">
+        <div class="modal-body">
+          <div class="form-grid cols-2">
+            <div class="field"><label>姓名 <span style="color:var(--danger)">*</span></label>
+              <input class="input" id="us-name" maxlength="40" value="${esc(value.name)}"></div>
+            <div class="field"><label>飞书 Open ID</label>
+              <input class="input" id="us-openid" value="${esc(value.openId)}" ${editing ? 'disabled' : ''} placeholder="ou_xxx（可留空）"></div>
+            <div class="field"><label>邮箱</label>
+              <input class="input" id="us-email" value="${esc(value.email)}"></div>
+            <div class="field"><label>部门</label>
+              <input class="input" id="us-dept" value="${esc(value.department)}"></div>
+            <div class="field"><label>角色</label>
+              <select class="input" id="us-role">
+                <option value="">未分配（待分配）</option>
+                ${state.roles.map((r) => `<option value="${r.id}" ${String(r.id) === String(value.roleId) ? 'selected' : ''}>${esc(r.name)}</option>`).join('')}
+              </select></div>
+            <div class="field"><label>状态</label>
+              <select class="input" id="us-status">
+                <option value="active" ${value.status === 'active' ? 'selected' : ''}>启用</option>
+                <option value="pending" ${value.status === 'pending' ? 'selected' : ''}>待分配</option>
+                <option value="disabled" ${value.status === 'disabled' ? 'selected' : ''}>停用</option>
+              </select></div>
+          </div>
+          <p class="hint" style="margin-top:12px">分配角色后账号会自动启用；停用后该用户无法登录业务页面。</p>
+          <div class="form-error" id="us-error" style="margin-top:10px"></div>
+        </div>
+        <div class="modal-foot">
+          <button type="button" class="btn" data-close>取消</button>
+          <button type="submit" class="btn btn-primary">${editing ? '保存' : '创建'}</button>
+        </div>
+      </form>
+    `);
+    $('#user-form').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const errEl = $('#us-error');
+      errEl.textContent = '';
+      const body = {
+        name: $('#us-name').value.trim(),
+        email: $('#us-email').value.trim(),
+        department: $('#us-dept').value.trim(),
+        roleId: $('#us-role').value ? Number($('#us-role').value) : null,
+        status: $('#us-status').value,
+      };
+      if (!body.name) {
+        errEl.textContent = '请填写姓名';
+        return;
+      }
+      try {
+        if (editing) {
+          await api(`/users/${user.id}`, { method: 'PUT', body });
+        } else {
+          body.openId = $('#us-openid').value.trim();
+          await api('/users', { method: 'POST', body });
+        }
+        closeModal();
+        toast(editing ? '已保存' : '已创建', 'success');
+        renderUsers();
+      } catch (err) {
+        errEl.textContent = err.message;
+      }
+    });
+  }
+
+  // ---------- 角色管理 ----------
+  async function renderRoles() {
+    loadingView();
+    try {
+      const [roleData, permData] = await Promise.all([
+        api('/roles'),
+        state.permGroups ? Promise.resolve({ groups: state.permGroups }) : api('/roles/permissions'),
+      ]);
+      state.roles = roleData.items;
+      state.permGroups = permData.groups;
+      const permLabel = {};
+      permData.groups.forEach((g) => g.items.forEach((i) => { permLabel[i.key] = `${g.label}·${i.label}`; }));
+
+      const cards = roleData.items.map((role) => {
+        const chips = role.permissions.includes('*')
+          ? '<span class="badge badge-teal">全部权限</span>'
+          : role.permissions.slice(0, 5).map((p) => `<span class="tag">${esc(permLabel[p] || p)}</span>`).join('')
+            + (role.permissions.length > 5 ? `<span class="tag">+${role.permissions.length - 5}</span>` : '');
+        return `
+          <div class="card role-card">
+            <div class="role-top">
+              <div>
+                <div class="role-name">${esc(role.name)}</div>
+                <div class="role-code">${esc(role.code)}</div>
+              </div>
+              <div>
+                ${role.isBuiltin ? '<span class="badge badge-gray">内置</span>' : '<span class="badge badge-blue">自定义</span>'}
+              </div>
+            </div>
+            <div class="role-desc">${esc(role.description || '暂无描述')}</div>
+            <div class="role-perms">${chips || '<span class="badge badge-amber">未配置权限</span>'}</div>
+            <div class="role-foot">
+              <span class="cell-sub">${role.userCount} 位用户</span>
+              <div class="row-actions">
+                ${role.code === 'super_admin' ? '' : `<button class="btn btn-sm" data-role-edit="${role.id}">编辑权限</button>`}
+                ${!role.isBuiltin ? `<button class="btn btn-sm btn-danger" data-role-del="${role.id}">删除</button>` : ''}
+              </div>
+            </div>
+          </div>`;
+      }).join('');
+
+      $('#view').innerHTML = `
+        <div class="page-head">
+          <div>
+            <h1>角色与权限</h1>
+            <p class="sub">角色由权限点组合而成，权限点细化到模块的增删改查</p>
+          </div>
+          ${can('role:create') ? '<button class="btn btn-primary" id="role-new">+ 新增角色</button>' : ''}
+        </div>
+        <div class="role-grid">${cards}</div>`;
+
+      const newBtn = $('#role-new');
+      if (newBtn) newBtn.addEventListener('click', () => openRoleModal(null));
+      $$('[data-role-edit]').forEach((btn) => btn.addEventListener('click', () => {
+        openRoleModal(state.roles.find((r) => r.id === Number(btn.dataset.roleEdit)));
+      }));
+      $$('[data-role-del]').forEach((btn) => btn.addEventListener('click', async () => {
+        const role = state.roles.find((r) => r.id === Number(btn.dataset.roleDel));
+        if (!role) return;
+        const ok = await confirmDialog({
+          title: '删除角色',
+          message: `确认删除角色「${role.name}」吗？`,
+          confirmText: '删除',
+          danger: true,
+        });
+        if (!ok) return;
+        try {
+          await api(`/roles/${role.id}`, { method: 'DELETE' });
+          toast('已删除', 'success');
+          renderRoles();
+        } catch (err) {
+          handleError(err);
+        }
+      }));
+    } catch (err) {
+      handleError(err);
+    }
+  }
+
+  function openRoleModal(role) {
+    const editing = Boolean(role);
+    const groups = state.permGroups || [];
+    const selected = new Set(role ? role.permissions : []);
+    openModal(`
+      <div class="modal-head">
+        <div class="modal-title">${editing ? '编辑角色权限' : '新增角色'}</div>
+        <button class="modal-close" data-close>&times;</button>
+      </div>
+      <form id="role-form">
+        <div class="modal-body">
+          <div class="form-grid cols-2">
+            <div class="field"><label>角色名称 <span style="color:var(--danger)">*</span></label>
+              <input class="input" id="rl-name" maxlength="40" value="${esc(role ? role.name : '')}" placeholder="如：行政管理员"></div>
+            <div class="field"><label>角色标识</label>
+              <input class="input" id="rl-code" maxlength="32" value="${esc(role ? role.code : '')}" ${editing ? 'disabled' : ''} placeholder="如：admin_assistant"></div>
+          </div>
+          <div class="field" style="margin-top:14px"><label>描述</label>
+            <input class="input" id="rl-desc" maxlength="200" value="${esc(role ? role.description : '')}"></div>
+          <div style="margin-top:16px">
+            <div class="dev-title">权限点</div>
+            <div class="perm-groups">
+              ${groups.map((g) => `
+                <div class="perm-group">
+                  <div class="perm-group-head">
+                    <span>${esc(g.label)}</span>
+                    <label class="check" style="font-weight:400">
+                      <input type="checkbox" data-group-all="${g.module}"> 全选
+                    </label>
+                  </div>
+                  <div class="perm-items">
+                    ${g.items.map((item) => `
+                      <label class="check">
+                        <input type="checkbox" value="${item.key}" data-perm="${g.module}" ${selected.has(item.key) ? 'checked' : ''}>
+                        ${esc(item.label)}
+                      </label>`).join('')}
+                  </div>
+                </div>`).join('')}
+            </div>
+          </div>
+          <div class="form-error" id="rl-error" style="margin-top:10px"></div>
+        </div>
+        <div class="modal-foot">
+          <button type="button" class="btn" data-close>取消</button>
+          <button type="submit" class="btn btn-primary">${editing ? '保存' : '创建'}</button>
+        </div>
+      </form>
+    `);
+    $$('[data-group-all]').forEach((all) => {
+      all.addEventListener('change', () => {
+        $$(`[data-perm="${all.dataset.groupAll}"]`).forEach((box) => { box.checked = all.checked; });
+      });
+    });
+    $('#role-form').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const errEl = $('#rl-error');
+      errEl.textContent = '';
+      const permissions = $$('[data-perm]:checked').map((box) => box.value);
+      const body = {
+        name: $('#rl-name').value.trim(),
+        description: $('#rl-desc').value.trim(),
+        permissions,
+      };
+      if (!body.name) {
+        errEl.textContent = '请填写角色名称';
+        return;
+      }
+      try {
+        if (editing) {
+          await api(`/roles/${role.id}`, { method: 'PUT', body });
+        } else {
+          body.code = $('#rl-code').value.trim();
+          await api('/roles', { method: 'POST', body });
+        }
+        closeModal();
+        toast(editing ? '已保存' : '已创建', 'success');
+        renderRoles();
+      } catch (err) {
+        errEl.textContent = err.message;
+      }
+    });
+  }
+
+  // ---------- 审计 ----------
+  const MODULE_LABELS = {
+    auth: '登录认证', room: '会议室', reservation: '预订',
+    user: '用户', role: '角色', audit: '审计', settings: '系统设置',
+  };
+  const ACTION_LABELS = {
+    create: '新增', update: '修改', delete: '删除', cancel: '取消',
+    promote: '候补晋升', login: '登录', logout: '退出', export: '导出',
+    soft_delete: '停用（软删除）',
+  };
+
+  async function renderAudit() {
+    loadingView();
+    try {
+      if (!state.auditMeta) state.auditMeta = await api('/audit/meta');
+      const f = state.audit.filters;
+      const modules = state.auditMeta.modules || [];
+      $('#view').innerHTML = `
+        <div class="page-head">
+          <div>
+            <h1>审计日志</h1>
+            <p class="sub">仅追加、不可修改；保留 12 个月，支持筛选与导出</p>
+          </div>
+          <div class="head-actions">
+            ${can('audit:export') ? '<button class="btn" id="audit-export">导出 CSV</button>' : ''}
+          </div>
+        </div>
+        <div class="card" style="margin-bottom:16px">
+          <div class="card-body">
+            <div class="filter-bar">
+              <div class="field"><label>开始日期</label><input type="date" class="input" id="f-from" value="${esc(f.from)}"></div>
+              <div class="field"><label>结束日期</label><input type="date" class="input" id="f-to" value="${esc(f.to)}"></div>
+              <div class="field"><label>操作人</label><input class="input" id="f-actor" value="${esc(f.actor)}" placeholder="姓名或 open_id"></div>
+              <div class="field"><label>模块</label>
+                <select class="input" id="f-module">
+                  <option value="">全部模块</option>
+                  ${modules.map((m) => `<option value="${esc(m)}" ${f.module === m ? 'selected' : ''}>${esc(MODULE_LABELS[m] || m)}</option>`).join('')}
+                </select></div>
+              <div class="field"><label>结果</label>
+                <select class="input" id="f-result">
+                  <option value="">全部</option>
+                  <option value="success" ${f.result === 'success' ? 'selected' : ''}>成功</option>
+                  <option value="fail" ${f.result === 'fail' ? 'selected' : ''}>失败</option>
+                </select></div>
+              <div class="field"><label>操作对象</label><input class="input" id="f-target" value="${esc(f.target)}" placeholder="对象名称或 ID"></div>
+              <div class="field" style="display:flex;flex-direction:row;gap:8px">
+                <button class="btn btn-primary" id="f-apply">查询</button>
+                <button class="btn" id="f-reset">重置</button>
+              </div>
+            </div>
+          </div>
+        </div>
+        <div class="card">
+          <div id="audit-table"></div>
+          <div class="pager" id="audit-pager"></div>
+        </div>`;
+
+      $('#f-apply').addEventListener('click', () => {
+        state.audit.filters = {
+          from: $('#f-from').value,
+          to: $('#f-to').value,
+          actor: $('#f-actor').value.trim(),
+          module: $('#f-module').value,
+          result: $('#f-result').value,
+          target: $('#f-target').value.trim(),
+        };
+        loadAudit(1);
+      });
+      $('#f-reset').addEventListener('click', () => {
+        state.audit.filters = defaultAuditFilters();
+        renderAudit();
+      });
+      const exportBtn = $('#audit-export');
+      if (exportBtn) exportBtn.addEventListener('click', () => {
+        const qs = new URLSearchParams();
+        Object.entries(state.audit.filters).forEach(([k, v]) => { if (v) qs.set(k, v); });
+        window.open(`${BASE}/api/audit/export.csv?${qs.toString()}`, '_blank');
+      });
+      await loadAudit(1);
+    } catch (err) {
+      handleError(err);
+    }
+  }
+
+  async function loadAudit(page) {
+    const qs = new URLSearchParams({ page, pageSize: state.audit.pageSize });
+    Object.entries(state.audit.filters).forEach(([k, v]) => { if (v) qs.set(k, v); });
+    const data = await api(`/audit?${qs.toString()}`);
+    state.audit.items = data.items;
+    state.audit.total = data.total;
+    state.audit.page = data.page;
+    renderAuditTable();
+  }
+
+  function renderAuditTable() {
+    const items = state.audit.items;
+    const rows = items.map((row) => `
+      <tr>
+        <td class="cell-sub" style="white-space:nowrap">${esc(row.atText)}</td>
+        <td>
+          <div class="cell-title" style="font-size:12.5px">${esc(row.actorName || '—')}</div>
+          <div class="cell-sub">${esc(row.actorOpenId || '')}${row.actorRole ? ` · ${esc(row.actorRole)}` : ''}</div>
+        </td>
+        <td>
+          <div>${esc(MODULE_LABELS[row.module] || row.module)}</div>
+          <div class="cell-sub">${esc(ACTION_LABELS[row.action] || row.action)}</div>
+        </td>
+        <td>
+          <div class="cell-title" style="font-size:12.5px">${esc(row.targetLabel || '—')}</div>
+          <div class="cell-sub">${esc(row.targetType || '')}${row.targetId ? ` #${esc(row.targetId)}` : ''}</div>
+        </td>
+        <td>${row.result === 'success' ? '<span class="badge badge-green">成功</span>' : `<span class="badge badge-red">失败</span><div class="cell-sub">${esc(row.error || '')}</div>`}</td>
+        <td class="cell-sub">${esc(row.source)}<br>${esc(row.ip)}</td>
+        <td><button class="btn btn-sm" data-audit-detail="${row.id}">详情</button></td>
+      </tr>`).join('');
+
+    $('#audit-table').innerHTML = `
+      <div class="table-wrap">
+        <table class="data">
+          <thead><tr><th>时间</th><th>操作人</th><th>模块 / 动作</th><th>操作对象</th><th>结果</th><th>来源 / IP</th><th>详情</th></tr></thead>
+          <tbody>${rows || '<tr><td colspan="7"><div class="empty"><strong>没有匹配的审计记录</strong>调整筛选条件后重试</div></td></tr>'}</tbody>
+        </table>
+      </div>`;
+
+    const pageCount = Math.max(1, Math.ceil(state.audit.total / state.audit.pageSize));
+    $('#audit-pager').innerHTML = `
+      <span>共 ${state.audit.total} 条 · 第 ${state.audit.page} / ${pageCount} 页</span>
+      <button class="btn btn-sm" id="page-prev" ${state.audit.page <= 1 ? 'disabled' : ''}>上一页</button>
+      <button class="btn btn-sm" id="page-next" ${state.audit.page >= pageCount ? 'disabled' : ''}>下一页</button>`;
+    $('#page-prev').addEventListener('click', () => loadAudit(state.audit.page - 1));
+    $('#page-next').addEventListener('click', () => loadAudit(state.audit.page + 1));
+
+    $$('[data-audit-detail]').forEach((btn) => btn.addEventListener('click', () => {
+      const row = state.audit.items.find((x) => x.id === Number(btn.dataset.auditDetail));
+      if (row) openAuditDetail(row);
+    }));
+  }
+
+  function openAuditDetail(row) {
+    openModal(`
+      <div class="modal-head">
+        <div class="modal-title">审计详情 #${row.id}</div>
+        <button class="modal-close" data-close>&times;</button>
+      </div>
+      <div class="modal-body">
+        <dl class="detail-list" style="margin-bottom:16px">
+          <dt>操作时间</dt><dd>${esc(row.atText)}</dd>
+          <dt>操作人</dt><dd>${esc(row.actorName)}（${esc(row.actorOpenId || '—')}）</dd>
+          <dt>操作时角色</dt><dd>${esc(row.actorRole || '—')}</dd>
+          <dt>模块 / 动作</dt><dd>${esc(MODULE_LABELS[row.module] || row.module)} · ${esc(ACTION_LABELS[row.action] || row.action)}</dd>
+          <dt>对象</dt><dd>${esc(row.targetLabel || '—')} ${row.targetType ? `（${esc(row.targetType)}${row.targetId ? ` #${esc(row.targetId)}` : ''}）` : ''}</dd>
+          <dt>来源 / IP</dt><dd>${esc(row.source)} · ${esc(row.ip)}</dd>
+          <dt>结果</dt><dd>${row.result === 'success' ? '成功' : `失败：${esc(row.error || '')}`}</dd>
+        </dl>
+        <div class="dev-title">变更前</div>
+        <pre class="audit-detail">${esc(prettyJson(row.before))}</pre>
+        <div class="dev-title" style="margin-top:12px">变更后</div>
+        <pre class="audit-detail">${esc(prettyJson(row.after))}</pre>
+      </div>
+      <div class="modal-foot"><button class="btn" data-close>关闭</button></div>
+    `, { wide: true });
+  }
+
+  // ---------- 系统设置 ----------
+  async function renderSettings() {
+    loadingView();
+    try {
+      const data = await api('/settings');
+      state.settings = data.settings;
+      const s = data.settings;
+      const readonly = !can('settings:update');
+      $('#view').innerHTML = `
+        <div class="page-head">
+          <div>
+            <h1>系统配置</h1>
+            <p class="sub">修改后立即生效，所有变更都会写入审计日志</p>
+          </div>
+        </div>
+        <div class="settings-grid">
+          <div class="card">
+            <div class="card-head"><div class="card-title">预订规则</div></div>
+            <form id="settings-form">
+              <div class="card-body">
+                <div class="form-grid cols-2">
+                  <div class="field"><label>时间槽长度</label>
+                    <select class="input" id="st-slot" ${readonly ? 'disabled' : ''}>
+                      ${[15, 20, 30, 45, 60].map((v) => `<option value="${v}" ${Number(s.slot_minutes) === v ? 'selected' : ''}>${v} 分钟</option>`).join('')}
+                    </select></div>
+                  <div class="field"><label>单次最长时长（分钟）</label>
+                    <input type="number" class="input" id="st-max" min="5" max="1440" step="5" value="${esc(s.max_duration_minutes)}" ${readonly ? 'disabled' : ''}></div>
+                  <div class="field"><label>默认办公开始</label>
+                    <input type="time" class="input" id="st-work-start" value="${esc(s.work_start)}" ${readonly ? 'disabled' : ''}></div>
+                  <div class="field"><label>默认办公结束</label>
+                    <input type="time" class="input" id="st-work-end" value="${esc(s.work_end)}" ${readonly ? 'disabled' : ''}></div>
+                  <div class="field"><label>审计保留月数</label>
+                    <input type="number" class="input" id="st-retention" min="1" max="120" value="${esc(s.audit_retention_months)}" ${readonly ? 'disabled' : ''}></div>
+                  <div class="field"><label>展示页会议主题</label>
+                    <select class="input" id="st-display-title" ${readonly ? 'disabled' : ''}>
+                      <option value="full" ${s.display_title_mode === 'full' ? 'selected' : ''}>显示完整主题</option>
+                      <option value="short" ${s.display_title_mode === 'short' ? 'selected' : ''}>只显示简称（前 6 个字）</option>
+                      <option value="hidden" ${s.display_title_mode === 'hidden' ? 'selected' : ''}>隐藏主题</option>
+                    </select></div>
+                </div>
+                <div class="field" style="margin-top:16px">
+                  <label>时间冲突策略</label>
+                  <div style="display:flex;gap:10px;flex-wrap:wrap">
+                    <label class="check" style="border:1px solid ${s.conflict_strategy === 'reject' ? '#5eead4' : 'var(--line)'};padding:10px 14px;border-radius:10px">
+                      <input type="radio" name="strategy" value="reject" ${s.conflict_strategy === 'reject' ? 'checked' : ''} ${readonly ? 'disabled' : ''}>
+                      拒绝：直接提示冲突时段
+                    </label>
+                    <label class="check" style="border:1px solid ${s.conflict_strategy === 'waitlist' ? '#5eead4' : 'var(--line)'};padding:10px 14px;border-radius:10px">
+                      <input type="radio" name="strategy" value="waitlist" ${s.conflict_strategy === 'waitlist' ? 'checked' : ''} ${readonly ? 'disabled' : ''}>
+                      排队候补：自动转正
+                    </label>
+                  </div>
+                </div>
+                <p class="hint" style="margin-top:14px">时间槽决定预订颗粒度；单次最长时长需为时间槽整数倍。候补队列在已有预订取消后按创建时间自动晋升。展示页主题可随时切换为完整、简称或隐藏，保存后展示端 30 秒内生效。</p>
+                <div class="form-error" id="st-error" style="margin-top:10px"></div>
+              </div>
+              <div class="modal-foot" style="border-radius:0 0 14px 14px">
+                <button type="submit" class="btn btn-primary" ${readonly ? 'disabled' : ''}>保存配置</button>
+              </div>
+            </form>
+          </div>
+          <div class="preview-box">
+            <h3>当前生效规则</h3>
+            <div class="preview-line"><span>时间槽</span><strong>${esc(s.slot_minutes)} 分钟</strong></div>
+            <div class="preview-line"><span>单次最长</span><strong>${esc(s.max_duration_minutes)} 分钟</strong></div>
+            <div class="preview-line"><span>默认办公时段</span><strong>${esc(s.work_start)}–${esc(s.work_end)}</strong></div>
+            <div class="preview-line"><span>冲突策略</span><strong>${s.conflict_strategy === 'waitlist' ? '排队候补' : '拒绝'}</strong></div>
+            <div class="preview-line"><span>展示页主题</span><strong>${s.display_title_mode === 'short' ? '简称' : s.display_title_mode === 'hidden' ? '隐藏' : '完整'}</strong></div>
+            <div class="preview-line"><span>审计保留</span><strong>${esc(s.audit_retention_months)} 个月</strong></div>
+            <p style="margin-top:16px;font-size:12px;opacity:.75;line-height:1.7">需要外部系统读取审计记录时，使用 X-Audit-Token 调用 /meeting/api/open/audit。</p>
+          </div>
+        </div>`;
+      $('#settings-form').addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const errEl = $('#st-error');
+        errEl.textContent = '';
+        const strategy = ($('input[name="strategy"]:checked') || {}).value || s.conflict_strategy;
+        const body = {
+          slot_minutes: Number($('#st-slot').value),
+          max_duration_minutes: Number($('#st-max').value),
+          work_start: $('#st-work-start').value,
+          work_end: $('#st-work-end').value,
+          audit_retention_months: Number($('#st-retention').value),
+          conflict_strategy: strategy,
+          display_title_mode: $('#st-display-title').value,
+        };
+        try {
+          const res = await api('/settings', { method: 'PUT', body });
+          toast(res.message || '已保存', 'success');
+          state.grid = null;
+          renderSettings();
+        } catch (err) {
+          errEl.textContent = err.message;
+        }
+      });
+    } catch (err) {
+      handleError(err);
+    }
+  }
+
+  boot();
+})();

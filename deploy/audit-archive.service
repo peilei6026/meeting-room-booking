@@ -1,0 +1,11 @@
+[Unit]
+Description=Archive expired meeting audit logs (retention policy)
+After=network.target
+
+[Service]
+Type=oneshot
+User=meeting
+Group=meeting
+WorkingDirectory=/opt/meeting
+EnvironmentFile=/opt/meeting/.env
+ExecStart=/usr/bin/node scripts/archive-audit.js

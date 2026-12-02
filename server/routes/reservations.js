@@ -1,0 +1,183 @@
+'use strict';
+
+const express = require('express');
+const { db } = require('../db');
+const { requireActive, requirePermission, hasPermission } = require('../permissions');
+const {
+  createReservation, updateReservation, cancelReservation, getReservationById,
+  listReservations, getBookingGrid, getRules, parseRoom,
+} = require('../reservations');
+const { badRequest, notFound, forbidden } = require('../errors');
+const { audit, auditFailure } = require('../audit');
+const time = require('../time');
+
+const router = express.Router();
+
+router.get('/grid', requireActive, (req, res, next) => {
+  try {
+    const date = req.query.date || time.todayStr();
+    if (!time.isValidDateStr(date)) throw badRequest('日期格式不正确');
+    res.json(getBookingGrid(date, req.user.id));
+  } catch (err) {
+    next(err);
+  }
+});
+
+router.get('/', requireActive, (req, res, next) => {
+  try {
+    const scope = req.query.scope === 'all' ? 'all' : 'mine';
+    if (scope === 'all' && !hasPermission(req, 'reservation:read')) {
+      throw forbidden('无权查看全部预订');
+    }
+    const date = req.query.date || '';
+    if (date && !time.isValidDateStr(date)) throw badRequest('日期格式不正确');
+    const items = listReservations({
+      date,
+      roomId: req.query.roomId ? Number(req.query.roomId) : null,
+      status: req.query.status || '',
+      scope,
+      userId: req.user.id,
+    });
+    res.json({ items });
+  } catch (err) {
+    next(err);
+  }
+});
+
+router.get('/:id', requireActive, (req, res, next) => {
+  try {
+    const item = getReservationById(Number(req.params.id));
+    if (!item) throw notFound('预订不存在');
+    if (item.userId !== req.user.id && !hasPermission(req, 'reservation:read')) {
+      throw forbidden('无权查看他人预订');
+    }
+    res.json({ reservation: item });
+  } catch (err) {
+    next(err);
+  }
+});
+
+router.post('/', requirePermission('reservation:create'), (req, res, next) => {
+  const meta = { module: 'reservation', action: 'create', targetType: 'reservation' };
+  try {
+    const body = req.body || {};
+    const roomRow = db.prepare('SELECT * FROM rooms WHERE id = ?').get(Number(body.roomId));
+    if (!roomRow) throw notFound('会议室不存在');
+    const room = parseRoom(roomRow);
+    if (room.status !== 'active') throw badRequest('该会议室已停用');
+    meta.targetLabel = String(body.title || '').slice(0, 60);
+
+    const reservation = createReservation({ user: req.user, room, input: body });
+    meta.targetId = reservation.id;
+    audit(req, {
+      ...meta,
+      after: {
+        id: reservation.id, room: reservation.roomName, title: reservation.title,
+        date: reservation.date, start: reservation.startTime, end: reservation.endTime,
+        status: reservation.status,
+      },
+    });
+    res.status(201).json({
+      reservation,
+      waitlisted: reservation.status === 'waitlist',
+      message: reservation.status === 'waitlist'
+        ? `该时段已被占用，已进入候补队列（第 ${reservation.queuePosition} 位）`
+        : '预订成功',
+      rules: getRules(),
+    });
+  } catch (err) {
+    auditFailure(req, meta, err);
+    next(err);
+  }
+});
+
+router.put('/:id', requireActive, (req, res, next) => {
+  const meta = { module: 'reservation', action: 'update', targetType: 'reservation' };
+  try {
+    const id = Number(req.params.id);
+    const row = db.prepare('SELECT * FROM reservations WHERE id = ?').get(id);
+    if (!row) throw notFound('预订不存在');
+    const isOwner = row.user_id === req.user.id;
+    if (!isOwner && !hasPermission(req, 'reservation:update')) {
+      throw forbidden('无权修改他人预订');
+    }
+    if (row.status === 'cancelled') throw badRequest('已取消的预订不能修改');
+    meta.targetId = id;
+    meta.targetLabel = row.title;
+    const before = getReservationById(id);
+
+    const reservation = updateReservation({ id, user: req.user, input: req.body || {} });
+    audit(req, {
+      ...meta,
+      before: {
+        title: before.title, date: before.date, start: before.startTime,
+        end: before.endTime, attendees: before.attendees,
+      },
+      after: {
+        title: reservation.title, date: reservation.date, start: reservation.startTime,
+        end: reservation.endTime, attendees: reservation.attendees,
+      },
+    });
+    res.json({ reservation, message: '修改成功' });
+  } catch (err) {
+    auditFailure(req, meta, err);
+    next(err);
+  }
+});
+
+router.post('/:id/cancel', requireActive, (req, res, next) => {
+  const meta = { module: 'reservation', action: 'cancel', targetType: 'reservation' };
+  try {
+    const id = Number(req.params.id);
+    const row = db.prepare('SELECT * FROM reservations WHERE id = ?').get(id);
+    if (!row) throw notFound('预订不存在');
+    const isOwner = row.user_id === req.user.id;
+    if (!isOwner && !hasPermission(req, 'reservation:delete')) {
+      throw forbidden('无权取消他人预订');
+    }
+    meta.targetId = id;
+    meta.targetLabel = row.title;
+    const before = getReservationById(id);
+
+    const { reservation, promoted } = cancelReservation({
+      id,
+      operatorId: req.user.id,
+      reason: (req.body || {}).reason,
+    });
+
+    audit(req, {
+      ...meta,
+      before: { status: before.status, date: before.date, start: before.startTime, end: before.endTime },
+      after: {
+        status: reservation.status, cancelReason: reservation.cancelReason,
+        promotedCount: promoted.length,
+      },
+    });
+    for (const item of promoted) {
+      audit(req, {
+        module: 'reservation',
+        action: 'promote',
+        targetType: 'reservation',
+        targetId: item.id,
+        targetLabel: item.title,
+        actorName: '系统（候补自动晋升）',
+        actorOpenId: 'system',
+        actorRole: 'system',
+        before: { status: 'waitlist' },
+        after: { status: 'confirmed', date: item.date, start: item.startTime, end: item.endTime },
+      });
+    }
+    res.json({
+      reservation,
+      promoted,
+      message: promoted.length
+        ? `已取消，${promoted.length} 个候补预订已自动转正`
+        : '已取消预订',
+    });
+  } catch (err) {
+    auditFailure(req, meta, err);
+    next(err);
+  }
+});
+
+module.exports = router;

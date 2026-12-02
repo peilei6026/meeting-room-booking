@@ -1,0 +1,9 @@
+[Unit]
+Description=Monthly archive of expired meeting audit logs
+
+[Timer]
+OnCalendar=*-*-01 03:30
+Persistent=true
+
+[Install]
+WantedBy=timers.target

@@ -49,5 +49,11 @@ module.exports = {
   bootstrapFirstAdmin,
   phoneLoginOnly,
   auditOpenApiToken: String(process.env.AUDIT_OPEN_API_TOKEN || ''),
+  // 数据备份：默认开启，每 24 小时一次，保留最近 14 份
+  backup: {
+    enabled: !['0', 'false'].includes(String(process.env.BACKUP_ENABLED || '').toLowerCase()),
+    intervalHours: Math.max(1, Number(process.env.BACKUP_INTERVAL_HOURS || 24) || 24),
+    retention: Math.max(1, Number(process.env.BACKUP_RETENTION || 14) || 14),
+  },
   timezone: 'Asia/Shanghai',
 };

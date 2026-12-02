@@ -220,8 +220,8 @@
               <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M8 2v4M16 2v4M3 10h18"/><path d="M8 15h3"/></svg>
             </div>
             <div class="brand-text">
-              <div class="brand-title">会议室预订</div>
-              <div class="brand-sub">Meeting Room</div>
+              <div class="brand-title">会议空间管理平台</div>
+              <div class="brand-sub">Meeting Space Platform</div>
             </div>
           </div>
           <div class="hero-copy">
@@ -381,8 +381,8 @@
                 <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M8 2v4M16 2v4M3 10h18"/><path d="M8 15h3"/></svg>
               </div>
               <div class="brand-text">
-                <div class="brand-title">会议室预订</div>
-                <div class="brand-sub">Meeting Room</div>
+                <div class="brand-title">会议空间管理平台</div>
+                <div class="brand-sub">Meeting Space Platform</div>
               </div>
             </div>
             <nav class="nav" id="nav">
@@ -521,7 +521,7 @@
     return `
       <div class="page-head">
         <div>
-          <h1>会议室预订</h1>
+          <h1>会议空间管理平台</h1>
           <p class="sub">${esc(dateLabel(data.date))} · 点击时间轴空白处快速预订</p>
         </div>
         <div class="head-actions">
@@ -1575,10 +1575,46 @@
   }
 
   // ---------- 系统设置 ----------
+  function fmtBackupTime(at) {
+    if (!at) return '暂无';
+    try {
+      return new Date(Number(at)).toLocaleString('zh-CN', {
+        timeZone: 'Asia/Shanghai', hour12: false,
+      });
+    } catch (e) {
+      return String(at);
+    }
+  }
+
+  function fmtSize(bytes) {
+    const n = Number(bytes) || 0;
+    if (n < 1024) return `${n} B`;
+    if (n < 1024 * 1024) return `${(n / 1024).toFixed(0)} KB`;
+    return `${(n / 1024 / 1024).toFixed(1)} MB`;
+  }
+
+  function renderBackupList(info) {
+    if (!info) return '<div class="empty" style="padding:16px 0">备份状态暂不可用</div>';
+    const items = info.items || [];
+    if (!items.length) return '<div class="empty" style="padding:16px 0">还没有备份文件，可点右上角「立即备份」生成第一份</div>';
+    return `
+      <div class="table-wrap">
+        <table class="data">
+          <thead><tr><th>备份时间</th><th style="text-align:right">文件大小</th></tr></thead>
+          <tbody>
+            ${items.map((it) => `<tr><td>${esc(fmtBackupTime(it.at))}</td><td style="text-align:right">${fmtSize(it.size)}</td></tr>`).join('')}
+          </tbody>
+        </table>
+      </div>`;
+  }
+
   async function renderSettings() {
     loadingView();
     try {
-      const data = await api('/settings');
+      const [data, backupData] = await Promise.all([
+        api('/settings'),
+        api('/backup').catch(() => null),
+      ]);
       state.settings = data.settings;
       const s = data.settings;
       const readonly = !can('settings:update');
@@ -1645,7 +1681,43 @@
             <div class="preview-line"><span>审计保留</span><strong>${esc(s.audit_retention_months)} 个月</strong></div>
             <p style="margin-top:16px;font-size:12px;opacity:.75;line-height:1.7">需要外部系统读取审计记录时，使用 X-Audit-Token 调用 /meeting/api/open/audit。</p>
           </div>
+          <div class="card" style="grid-column:1/-1">
+            <div class="card-head">
+              <div class="card-title">数据备份</div>
+              <button class="btn btn-sm" id="backup-now" ${readonly ? 'disabled' : ''}>立即备份</button>
+            </div>
+            <div class="card-body">
+              <p class="hint">系统按间隔自动备份整库，备份文件保存在服务器数据目录下的 backups 里，可按份数上限自动清理旧文件。</p>
+              <div class="form-grid cols-2" style="margin-top:12px">
+                <div class="preview-line"><span>自动备份</span><strong>${backupData ? (backupData.enabled ? '已开启' : '已关闭') : '状态未知'}</strong></div>
+                <div class="preview-line"><span>备份周期</span><strong>${backupData ? `每 ${backupData.intervalHours} 小时` : '—'}</strong></div>
+                <div class="preview-line"><span>保留份数</span><strong>${backupData ? `${backupData.retention} 份` : '—'}</strong></div>
+                <div class="preview-line"><span>最近备份</span><strong id="backup-last">${backupData && backupData.lastAt ? fmtBackupTime(backupData.lastAt) : '暂无'}</strong></div>
+              </div>
+              <div id="backup-list" style="margin-top:14px">${renderBackupList(backupData)}</div>
+            </div>
+          </div>
         </div>`;
+      const backupBtn = document.getElementById('backup-now');
+      if (backupBtn) {
+        backupBtn.addEventListener('click', async () => {
+          backupBtn.disabled = true;
+          backupBtn.textContent = '备份中…';
+          try {
+            const result = await api('/backup/run', { method: 'POST' });
+            const lastEl = document.getElementById('backup-last');
+            if (lastEl) lastEl.textContent = fmtBackupTime(result.at);
+            const listEl = document.getElementById('backup-list');
+            if (listEl) listEl.innerHTML = renderBackupList(result);
+            toast('已生成备份 ' + result.file, 'ok');
+          } catch (err) {
+            toast(err.message, 'error');
+          } finally {
+            backupBtn.disabled = false;
+            backupBtn.textContent = '立即备份';
+          }
+        });
+      }
       $('#settings-form').addEventListener('submit', async (e) => {
         e.preventDefault();
         const errEl = $('#st-error');

@@ -41,6 +41,7 @@ app.use(`${config.basePath}/api/roles`, attachUser, require('./routes/roles'));
 app.use(`${config.basePath}/api/settings`, attachUser, require('./routes/settings'));
 app.use(`${config.basePath}/api/public`, require('./routes/public'));
 app.use(`${config.basePath}/api`, attachUser, require('./routes/audit'));
+app.use(`${config.basePath}/api/backup`, attachUser, require('./routes/backup'));
 
 app.use(`${config.basePath}/api`, (req, res) => {
   res.status(404).json({ code: 'NOT_FOUND', message: '接口不存在' });
@@ -88,11 +89,14 @@ app.use((err, req, res, next) => {
   return res.status(500).json({ code: 'INTERNAL_ERROR', message: '服务器内部错误' });
 });
 
+const { startBackupScheduler } = require('./boot-backup');
 const server = app.listen(config.port, config.host, () => {
   console.log(`[meeting] 服务已启动: http://${config.host}:${config.port}${config.basePath}/`);
   console.log(`[meeting] 展示页: http://${config.host}:${config.port}${config.basePath}/display`);
   console.log(`[meeting] 数据文件: ${path.join(config.dataDir, 'meeting.db')}`);
   console.log(`[meeting] 模拟登录: ${config.devLogin ? '已开启' : '已关闭'}`);
+  console.log(`[meeting] 数据备份: ${config.backup.enabled ? `每 ${config.backup.intervalHours} 小时，保留 ${config.backup.retention} 份` : '已关闭'}`);
+  startBackupScheduler();
 });
 
 function shutdown(signal) {

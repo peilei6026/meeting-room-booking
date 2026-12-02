@@ -450,17 +450,90 @@
     return q ? q.title : '';
   }
 
-  function quadrantCard(task) {
+  function dayStart(value) {
+    const d = value instanceof Date ? value : new Date(Number(value));
+    return new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
+  }
+
+  function fmtDay(ts) {
+    const d = new Date(Number(ts));
+    return `${d.getMonth() + 1} 月 ${d.getDate()} 日`;
+  }
+
+  function toDateInput(ts) {
+    const d = new Date(Number(ts));
+    const p2 = (n) => String(n).padStart(2, '0');
+    return `${d.getFullYear()}-${p2(d.getMonth() + 1)}-${p2(d.getDate())}`;
+  }
+
+  function quadrantCard(task, todayStart) {
     const done = task.done;
+    const overdue = !done && task.dueAt && Number(task.dueAt) < todayStart;
     return `
-        <article class="qt-card${done ? ' is-done' : ''}" draggable="true" data-id="${task.id}">
+        <article class="qt-card${done ? ' is-done' : ''}" draggable="true" data-id="${task.id}" title="点击编辑任务">
           <button class="qt-check" type="button" role="checkbox" aria-checked="${done}" aria-label="${done ? '标记为未完成' : '标记为完成'}" data-act="toggle"></button>
           <div class="qt-main">
             <div class="qt-title">${esc(task.title)}</div>
             ${task.note ? `<div class="qt-note">${esc(task.note)}</div>` : ''}
+            ${task.dueAt ? `<div class="qt-meta"><span class="qt-due${overdue ? ' overdue' : ''}">${overdue ? '已逾期' : '截止'} ${fmtDay(task.dueAt)}</span></div>` : ''}
           </div>
           <button class="qt-del" type="button" aria-label="删除任务" title="删除任务" data-act="del">×</button>
         </article>`;
+  }
+
+  function openTaskEditor(task) {
+    openModal(`
+      <div class="modal-head">
+        <div class="modal-title">编辑任务</div>
+        <button class="modal-close" data-close>&times;</button>
+      </div>
+      <div class="modal-body">
+        <div class="field">
+          <label>任务内容</label>
+          <input class="input" id="edit-title" maxlength="80" value="${esc(task.title)}" />
+        </div>
+        <div class="field">
+          <label>备注（可选）</label>
+          <textarea class="input" id="edit-note" rows="3" maxlength="400" placeholder="补充说明">${esc(task.note)}</textarea>
+        </div>
+        <div class="field">
+          <label>截止日期（可选）</label>
+          <input class="input" id="edit-due" type="date" value="${task.dueAt ? toDateInput(task.dueAt) : ''}" />
+        </div>
+        <div class="field">
+          <label>所在象限</label>
+          <select class="input" id="edit-quadrant">
+            ${QUADRANTS.map((q) => `<option value="${q.id}"${q.id === task.quadrant ? ' selected' : ''}>${q.title}</option>`).join('')}
+          </select>
+        </div>
+      </div>
+      <div class="modal-foot">
+        <button class="btn" data-close>取消</button>
+        <button class="btn btn-primary" id="edit-save">保存</button>
+      </div>
+    `);
+    $('#edit-save').addEventListener('click', async () => {
+      const title = $('#edit-title').value.trim();
+      if (!title) {
+        toast('任务内容不能为空', 'error');
+        return;
+      }
+      const dueValue = $('#edit-due').value;
+      const body = {
+        title,
+        note: $('#edit-note').value.trim(),
+        quadrant: Number($('#edit-quadrant').value),
+        dueAt: dueValue ? new Date(`${dueValue}T00:00:00`).getTime() : null,
+      };
+      try {
+        await api(`/quadrant/tasks/${task.id}`, { method: 'PATCH', body });
+        closeModal();
+        toast('任务已更新', 'ok');
+        await renderQuadrant();
+      } catch (err) {
+        toast(err.message, 'error');
+      }
+    });
   }
 
   async function renderQuadrant() {
@@ -473,44 +546,48 @@
       $('#view').innerHTML = `<div class="empty"><strong>任务加载失败</strong>${esc(err.message)}</div>`;
       return;
     }
+    const todayStart = dayStart(Date.now());
     const pending = (qid) => items.filter((item) => item.quadrant === qid && !item.done).length;
 
     $('#view').innerHTML = `
-      <div class="page-head">
-        <div>
-          <h1>四象限工作法</h1>
-          <p class="sub">按重要与紧急两个维度分工，先清空第一象限，再给第二象限留出整块时间</p>
+      <div class="qt-hero">
+        <div class="qt-hero-copy">
+          <h1 class="qt-hero-title">四象限工作法</h1>
+          <p class="qt-hero-sub">先清空重要且紧急，再为重要不紧急留出整块时间。点击任务可改内容与截止日期。</p>
         </div>
+        <form class="qt-hero-form" id="qt-form">
+          <input id="qt-title" maxlength="80" placeholder="写下一件要做的事…" autocomplete="off" />
+          <select id="qt-quadrant" aria-label="选择象限">
+            ${QUADRANTS.map((q) => `<option value="${q.id}">${q.title}</option>`).join('')}
+          </select>
+          <button type="submit">添加</button>
+        </form>
       </div>
-      <form class="qt-quick" id="qt-form">
-        <input class="input" id="qt-title" maxlength="80" placeholder="写下要做的事，回车加入所选象限" autocomplete="off" />
-        <select class="input qt-select" id="qt-quadrant" aria-label="选择象限">
-          ${QUADRANTS.map((q) => `<option value="${q.id}">${q.title}</option>`).join('')}
-        </select>
-        <button class="btn" type="submit">添加</button>
-      </form>
       <div class="qt-board">
         ${QUADRANTS.map((q) => `
           <section class="qt-col" data-quadrant="${q.id}" aria-label="${q.title}">
             <header class="qt-col-head">
-              <div class="qt-col-title"><span class="qt-dot ${q.tone}"></span>${q.title}<em>${pending(q.id)}</em></div>
-              <span class="qt-col-hint">${q.hint}</span>
+              <span class="qt-mark"></span>
+              <div class="qt-col-name">
+                <div class="qt-col-title">${q.title}</div>
+                <div class="qt-col-hint">${q.hint}</div>
+              </div>
+              <span class="qt-count">${pending(q.id)}</span>
             </header>
             <div class="qt-list" data-quadrant="${q.id}">
-              ${items.filter((item) => item.quadrant === q.id).map(quadrantCard).join('')}
+              ${items.filter((item) => item.quadrant === q.id).map((item) => quadrantCard(item, todayStart)).join('')}
               ${items.some((item) => item.quadrant === q.id) ? '' : '<div class="qt-empty">把任务拖到这里</div>'}
             </div>
           </section>`).join('')}
       </div>`;
 
-    const form = $('#qt-form');
-    const titleInput = $('#qt-title');
-    form.addEventListener('submit', async (e) => {
+    $('#qt-form').addEventListener('submit', async (e) => {
       e.preventDefault();
-      const title = titleInput.value.trim();
+      const input = $('#qt-title');
+      const title = input.value.trim();
       if (!title) {
         toast('先写下要做的事', 'error');
-        titleInput.focus();
+        input.focus();
         return;
       }
       const quadrant = Number($('#qt-quadrant').value);
@@ -518,10 +595,10 @@
         await api('/quadrant/tasks', { method: 'POST', body: { title, quadrant } });
         toast(`已加入「${quadrantTitle(quadrant)}」`, 'ok');
         await renderQuadrant();
-        const nextInput = $('#qt-title');
-        if (nextInput) {
-          nextInput.value = '';
-          nextInput.focus();
+        const next = $('#qt-title');
+        if (next) {
+          next.value = '';
+          next.focus();
         }
       } catch (err) {
         toast(err.message, 'error');
@@ -529,27 +606,26 @@
     });
 
     $$('.qt-card').forEach((card) => {
-      card.addEventListener('click', async (e) => {
+      card.addEventListener('click', (e) => {
         const act = e.target.closest('[data-act]');
-        if (!act) return;
         const id = Number(card.dataset.id);
         const task = items.find((item) => item.id === id);
         if (!task) return;
+        if (!act) {
+          openTaskEditor(task);
+          return;
+        }
         if (act.dataset.act === 'toggle') {
-          try {
-            await api(`/quadrant/tasks/${id}`, { method: 'PATCH', body: { done: !task.done } });
-            await renderQuadrant();
-          } catch (err) {
-            toast(err.message, 'error');
-          }
+          api(`/quadrant/tasks/${id}`, { method: 'PATCH', body: { done: !task.done } })
+            .then(() => renderQuadrant())
+            .catch((err) => toast(err.message, 'error'));
         } else if (act.dataset.act === 'del') {
-          try {
-            await api(`/quadrant/tasks/${id}`, { method: 'DELETE' });
-            toast('已删除任务', 'ok');
-            await renderQuadrant();
-          } catch (err) {
-            toast(err.message, 'error');
-          }
+          api(`/quadrant/tasks/${id}`, { method: 'DELETE' })
+            .then(() => {
+              toast('已删除任务', 'ok');
+              return renderQuadrant();
+            })
+            .catch((err) => toast(err.message, 'error'));
         }
       });
 

@@ -71,6 +71,7 @@
     date: todayStr(),
     route: '',
     grid: null,
+    gridPrefetch: null,
     rooms: [],
     users: [],
     roles: [],
@@ -178,10 +179,21 @@
   // ---------- 启动 ----------
   async function boot() {
     try {
+      const hash = (location.hash || '').replace(/^#/, '');
+      const willBook = !hash || hash === '/' || hash === '/book';
+      state.date = todayStr();
+      // 与 /auth/me 并行发出首屏数据请求，省掉一次往返
+      const gridPromise = willBook
+        ? api(`/reservations/grid?date=${state.date}`).catch(() => null)
+        : Promise.resolve(null);
       const me = await api('/auth/me');
       state.me = me;
-      if (!me.user) return renderLogin();
+      if (!me.user) {
+        gridPromise.then(() => {});
+        return renderLogin();
+      }
       if (me.user.status !== 'active') return renderPending(me.user);
+      state.gridPrefetch = await gridPromise;
       renderShell();
       window.addEventListener('hashchange', renderRoute);
       renderRoute();
@@ -811,6 +823,14 @@
 
   // ---------- 预订页 ----------
   async function renderBook() {
+    const prefetched = state.gridPrefetch;
+    state.gridPrefetch = null;
+    if (prefetched && prefetched.date === state.date) {
+      state.grid = prefetched;
+      $('#view').innerHTML = bookHTML(prefetched);
+      bindBook(prefetched);
+      return;
+    }
     loadingView();
     try {
       const data = await api(`/reservations/grid?date=${state.date}`);
@@ -848,11 +868,17 @@
         if (e <= s) return '';
         const own = r.userId === state.me.user.id;
         const cls = r.status === 'waitlist' ? 'waitlist' : `confirmed ${own ? 'own' : ''}`;
-        return `<div class="block ${cls}" data-res="${r.id}"
-          style="left:${pct(s)}%;width:${Math.max(1.5, ((e - s) / span) * 100)}%"
+        const widthPct = Math.max(1.5, ((e - s) / span) * 100);
+        const compact = widthPct < 7;
+        const mid = !compact && widthPct < 13;
+        const waitSuffix = r.status === 'waitlist' ? ' · 候补' : '';
+        return `<div class="block ${cls}${compact ? ' is-compact' : ''}" data-res="${r.id}"
+          style="left:${pct(s)}%;width:${widthPct}%"
           title="${esc(r.title)} · ${esc(r.userName)} · ${esc(r.startTime)}–${esc(r.endTime)}${r.status === 'waitlist' ? ` · 候补第 ${r.queuePosition} 位` : ''}">
-          <span class="b-title">${esc(r.title)}</span>
-          <span class="b-sub">${esc(r.startTime)}–${esc(r.endTime)} · ${esc(r.userName)}${r.status === 'waitlist' ? ' · 候补' : ''}</span>
+          ${compact
+            ? `<span class="b-sub">${esc(r.startTime)}</span>`
+            : `<span class="b-title">${esc(r.title)}</span>
+               <span class="b-sub${mid ? ' is-mid' : ''}">${esc(r.startTime)}–${esc(r.endTime)}${mid ? '' : ` · ${esc(r.userName)}${waitSuffix}`}</span>`}
         </div>`;
       }).join('');
 
@@ -932,8 +958,8 @@
           </div>
         </div>
         <div class="board-foot">
-          <span>${esc(ruleText)}</span>
-          <span>仅显示 ${esc(data.date)} 的预订</span>
+          <span>仅显示 ${esc(data.date)} 的预订 · 空白时段点击即可预订</span>
+          <span>${data.rooms.length} 间会议室 · 共 ${data.rooms.reduce((n, r) => n + r.reservations.length, 0)} 场预订</span>
         </div>
       </div>
       <div class="card mine-card">
@@ -1492,7 +1518,7 @@
         <div class="page-head">
           <div>
             <h1>用户与角色</h1>
-            <p class="sub">飞书首次登录自动建档，管理员在此分配角色并启用账号</p>
+            <p class="sub">手机号登录，账号在此开通并分配角色；停用后立即失效</p>
           </div>
           ${can('user:create') ? '<button class="btn btn-primary" id="user-new">+ 新增用户</button>' : ''}
         </div>

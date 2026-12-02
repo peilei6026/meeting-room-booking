@@ -1,5 +1,6 @@
 'use strict';
 
+const fs = require('fs');
 const path = require('path');
 const express = require('express');
 const config = require('./config');
@@ -49,22 +50,51 @@ app.use(`${config.basePath}/api`, (req, res) => {
 });
 
 const publicDir = config.publicDir;
+
+// 资源带 ?v=<最新修改时间>，可安全长缓存；改动文件后 mtime 变化即换 URL
+function assetVersion() {
+  const files = ['app.js', 'app.css', 'display.js', 'display.css'];
+  let latest = 0;
+  files.forEach((name) => {
+    try {
+      latest = Math.max(latest, fs.statSync(path.join(publicDir, 'assets', name)).mtimeMs);
+    } catch (err) {
+      /* 文件缺失时忽略 */
+    }
+  });
+  return String(Math.floor(latest) || Date.now());
+}
+const ASSET_VERSION = assetVersion();
+
+function sendPage(res, file) {
+  try {
+    const html = fs
+      .readFileSync(path.join(publicDir, file), 'utf8')
+      .replace(/__V__/g, ASSET_VERSION);
+    res.setHeader('Cache-Control', 'no-cache');
+    res.type('html').send(html);
+  } catch (err) {
+    res.status(500).type('text').send('页面读取失败');
+  }
+}
+
 app.use(`${config.basePath}/assets`, express.static(path.join(publicDir, 'assets'), {
-  maxAge: 0,
+  maxAge: '365d',
   etag: true,
-  setHeaders: (res) => res.setHeader('Cache-Control', 'no-cache'),
+  immutable: true,
+  setHeaders: (res) => res.setHeader('Cache-Control', 'public, max-age=31536000, immutable'),
 }));
 
 app.get(config.basePath, (req, res) => res.redirect(301, `${config.basePath}/`));
-app.get(`${config.basePath}/`, (req, res) => res.sendFile(path.join(publicDir, 'index.html')));
-app.get(`${config.basePath}/display`, (req, res) => res.sendFile(path.join(publicDir, 'display.html')));
+app.get(`${config.basePath}/`, (req, res) => sendPage(res, 'index.html'));
+app.get(`${config.basePath}/display`, (req, res) => sendPage(res, 'display.html'));
 app.get(`${config.basePath}/display/`, (req, res) => res.redirect(301, `${config.basePath}/display`));
 
 // SPA 兜底（仅页面请求，接口 404 已在上方处理）
 app.get(`${config.basePath}/*`, (req, res, next) => {
   if (req.path.startsWith(`${config.basePath}/api/`)) return next();
   if (path.extname(req.path)) return next();
-  return res.sendFile(path.join(publicDir, 'index.html'));
+  return sendPage(res, 'index.html');
 });
 
 app.use((req, res, next) => {

@@ -1945,3 +1945,25 @@ table.data tbody tr:hover td {
     box-shadow: 0 0 0 2px rgba(15, 118, 110, 0);
   }
 }
+
+/* 时间轴窄色块：宽度不足时只显示起始时间，避免半截标题 */
+.block.is-compact {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 3px 4px;
+}
+
+.block.is-compact .b-sub {
+  width: 100%;
+  text-align: center;
+  font-size: 10.5px;
+  font-weight: 650;
+  letter-spacing: -0.2px;
+}
+
+/* 中等宽度色块：只显示起止时间，避免人名把文字挤断 */
+.block .b-sub.is-mid {
+  text-align: center;
+  letter-spacing: -0.1px;
+}

@@ -2260,3 +2260,80 @@ textarea:focus {
   background: #f7f9fb;
   border-color: var(--line);
 }
+
+/* 四象限：任务进度 */
+.qt-progress {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.qt-progress-track {
+  flex: 1;
+  height: 4px;
+  border-radius: 3px;
+  background: #edf1f5;
+  overflow: hidden;
+}
+
+.qt-progress-track i {
+  display: block;
+  height: 100%;
+  border-radius: 3px;
+  background: var(--qt-color);
+  transition: width 0.2s ease;
+}
+
+.qt-progress-text {
+  font-size: 10.5px;
+  font-weight: 600;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.qt-pedit {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.qt-pedit input[type="range"] {
+  flex: 1;
+  accent-color: var(--primary);
+  cursor: pointer;
+}
+
+.qt-pedit-val {
+  min-width: 40px;
+  text-align: right;
+  font-size: 12.5px;
+  font-weight: 650;
+  color: var(--ink-2);
+  font-variant-numeric: tabular-nums;
+}
+
+.qt-pedit-quick {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+  margin-top: 8px;
+}
+
+.qt-pedit-quick button {
+  padding: 4px 11px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--ink-2);
+  font-size: 11.5px;
+  font-family: inherit;
+  cursor: pointer;
+  transition: border-color 0.15s ease, color 0.15s ease, background 0.15s ease;
+}
+
+.qt-pedit-quick button:hover {
+  border-color: var(--primary);
+  color: var(--primary);
+  background: var(--primary-soft);
+}

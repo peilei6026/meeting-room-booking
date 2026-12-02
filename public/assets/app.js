@@ -493,6 +493,8 @@
 
   function quadrantCard(task, todayStart) {
     const done = task.done;
+    const progress = Number(task.progress) || 0;
+    const showBar = !done && progress > 0;
     const overdue = !done && task.dueAt && Number(task.dueAt) < todayStart;
     return `
         <article class="qt-card${done ? ' is-done' : ''}" draggable="true" data-id="${task.id}" title="点击编辑任务">
@@ -501,6 +503,7 @@
             <div class="qt-title">${esc(task.title)}</div>
             ${task.note ? `<div class="qt-note">${esc(task.note)}</div>` : ''}
             ${task.dueAt ? `<div class="qt-meta"><span class="qt-due${overdue ? ' overdue' : ''}">${overdue ? '已逾期' : '截止'} ${fmtDay(task.dueAt)}</span></div>` : ''}
+            ${showBar ? `<div class="qt-progress"><span class="qt-progress-track"><i style="width:${progress}%"></i></span><span class="qt-progress-text">${progress}%</span></div>` : ''}
           </div>
           <button class="qt-del" type="button" aria-label="删除任务" title="删除任务" data-act="del">×</button>
         </article>`;
@@ -674,6 +677,16 @@
           <input class="input" id="edit-title" maxlength="80" value="${esc(task.title)}" />
         </div>
         <div class="field">
+          <label>完成进度</label>
+          <div class="qt-pedit">
+            <input type="range" id="edit-progress" min="0" max="100" step="5" value="${Number(task.progress) || 0}" aria-label="完成进度" />
+            <span class="qt-pedit-val" id="edit-progress-val">${Number(task.progress) || 0}%</span>
+          </div>
+          <div class="qt-pedit-quick">
+            ${[0, 25, 50, 75, 100].map((n) => `<button type="button" data-p="${n}">${n}%</button>`).join('')}
+          </div>
+        </div>
+        <div class="field">
           <label>备注（可选）</label>
           <textarea class="input" id="edit-note" rows="3" maxlength="400" placeholder="补充说明">${esc(task.note)}</textarea>
         </div>
@@ -699,6 +712,20 @@
         <button class="btn btn-primary" id="edit-save">保存</button>
       </div>
     `);
+    const progInput = $('#edit-progress');
+    const progVal = $('#edit-progress-val');
+    if (progInput && progVal) {
+      const syncProg = () => { progVal.textContent = `${progInput.value}%`; };
+      progInput.addEventListener('input', syncProg);
+      const picks = document.querySelectorAll('.qt-pedit-quick [data-p]');
+      picks.forEach((btn) => {
+        btn.addEventListener('click', () => {
+          progInput.value = btn.dataset.p;
+          syncProg();
+        });
+      });
+    }
+
     const quick = document.querySelector('.qt-due-quick');
     if (quick) {
       quick.addEventListener('click', (e) => {
@@ -727,17 +754,21 @@
         return;
       }
       const dueValue = $('#edit-due').value;
+      const progressValue = Number($('#edit-progress') ? $('#edit-progress').value : 0);
       const body = {
         title,
         note: $('#edit-note').value.trim(),
         quadrant: Number($('#edit-quadrant').value),
         dueAt: dueValue ? new Date(`${dueValue}T00:00:00`).getTime() : null,
       };
+      if (progressValue !== (Number(task.progress) || 0)) body.progress = progressValue;
       try {
         const res = await api(`/quadrant/tasks/${task.id}`, { method: 'PATCH', body });
         closeModal();
-        toast('任务已更新', 'ok');
-        qtApply(res && res.task, task.quadrant);
+        const saved = res && res.task;
+        if (saved && saved.done && !task.done) toast('进度 100%，已归档到「已完成」', 'ok');
+        else toast('任务已更新', 'ok');
+        qtApply(saved, task.quadrant);
       } catch (err) {
         toast(err.message, 'error');
       }

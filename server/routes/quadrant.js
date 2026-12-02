@@ -35,6 +35,12 @@ function parseQuadrant(value, fallback) {
   return n;
 }
 
+function parseProgress(value) {
+  const n = Number(value);
+  if (!Number.isInteger(n) || n < 0 || n > 100) throw badRequest('进度取值应为 0-100 的整数');
+  return n;
+}
+
 function parseDue(value) {
   if (value === undefined || value === null || value === '') return null;
   const n = Number(value);
@@ -49,6 +55,7 @@ function mapTask(row) {
     note: row.note,
     quadrant: row.quadrant,
     done: row.done === 1,
+    progress: row.progress || 0,
     dueAt: row.due_at,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
@@ -85,12 +92,15 @@ router.post('/tasks', requireActive, (req, res, next) => {
     const note = parseNote(req.body && req.body.note);
     const quadrant = parseQuadrant(req.body && req.body.quadrant, 1);
     const dueAt = parseDue(req.body && req.body.dueAt);
+    const rawProgress = req.body && req.body.progress;
+    const progress = rawProgress == null || rawProgress === '' ? 0 : parseProgress(rawProgress);
+    const done = progress >= 100 ? 1 : 0;
     const at = Date.now();
     const order = nextOrder(req.user.id, quadrant);
     const info = db.prepare(`
-      INSERT INTO quadrant_tasks (user_id, title, note, quadrant, done, due_at, sort_order, created_at, updated_at)
-      VALUES (?, ?, ?, ?, 0, ?, ?, ?, ?)
-    `).run(req.user.id, title, note, quadrant, dueAt, order, at, at);
+      INSERT INTO quadrant_tasks (user_id, title, note, quadrant, done, progress, due_at, sort_order, created_at, updated_at, completed_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    `).run(req.user.id, title, note, quadrant, done, progress, dueAt, order, at, at, done ? at : null);
     const row = db.prepare('SELECT * FROM quadrant_tasks WHERE id = ?').get(info.lastInsertRowid);
     res.status(201).json({ task: mapTask(row) });
   } catch (err) {
@@ -129,12 +139,27 @@ router.patch('/tasks/:id', requireActive, (req, res, next) => {
         }
       }
     }
-    if ('done' in patch) {
+    if ('progress' in patch) {
+      const progress = parseProgress(patch.progress);
+      fields.push('progress = ?');
+      values.push(progress);
+      // 进度到 100 视为做完，自动归档；退回到 100 以下则回到待办
+      const done = progress >= 100 ? 1 : 0;
+      fields.push('done = ?');
+      values.push(done);
+      fields.push('completed_at = ?');
+      values.push(done ? Date.now() : null);
+    } else if ('done' in patch) {
       const done = patch.done ? 1 : 0;
       fields.push('done = ?');
       values.push(done);
       fields.push('completed_at = ?');
       values.push(done ? Date.now() : null);
+      // 取消完成时进度清零，避免出现「100% 但未完成」的矛盾状态
+      if (!done) {
+        fields.push('progress = ?');
+        values.push(0);
+      }
     }
     if ('sortOrder' in patch) {
       const order = Number(patch.sortOrder);

@@ -661,6 +661,18 @@
                 ${g.items.map((item) => `<a href="#/${item.key}" data-route="${item.key}"><span class="nav-label">${item.label}</span></a>`).join('')}
               </div>`).join('')}
           </nav>
+          <div class="pomo" id="pomo">
+            <div class="pomo-top">
+              <span class="pomo-title">番茄时间</span>
+              <span class="pomo-phase" id="pomo-phase">专注 25 分</span>
+            </div>
+            <div class="pomo-clock" id="pomo-clock">25:00</div>
+            <div class="pomo-bar" aria-hidden="true"><span id="pomo-progress"></span></div>
+            <div class="pomo-actions">
+              <button class="btn btn-sm btn-primary" id="pomo-toggle" type="button">开始</button>
+              <button class="btn btn-sm btn-ghost" id="pomo-reset" type="button">重置</button>
+            </div>
+          </div>
           <div class="sidebar-foot">
             <a class="ghost-link" href="${BASE}/display" target="_blank" rel="noopener">展示页 ↗</a>
             <div class="user-chip">
@@ -707,6 +719,105 @@
     $('#logout-btn').addEventListener('click', logout);
     wireNotifications();
     wireGlobalSearch();
+    wirePomodoro();
+  }
+
+  // ---------- 番茄时间 ----------
+  const POMO_KEY = 'mrb-pomodoro';
+  const POMO_PHASES = { work: { label: '专注', minutes: 25 }, break: { label: '休息', minutes: 5 } };
+  const pomo = { phase: 'work', running: false, endAt: 0, remain: 25 * 60000, timer: null };
+
+  function pomoTotal() { return POMO_PHASES[pomo.phase].minutes * 60000; }
+  function pomoLeft() { return pomo.running ? Math.max(0, pomo.endAt - Date.now()) : pomo.remain; }
+
+  function pomoSave() {
+    try {
+      localStorage.setItem(POMO_KEY, JSON.stringify({
+        phase: pomo.phase, running: pomo.running, endAt: pomo.endAt, remain: pomo.remain,
+      }));
+    } catch (err) { /* 隐私模式忽略 */ }
+  }
+
+  function pomoRestore() {
+    try {
+      const raw = localStorage.getItem(POMO_KEY);
+      if (!raw) return;
+      const saved = JSON.parse(raw);
+      if (!POMO_PHASES[saved.phase]) return;
+      pomo.phase = saved.phase;
+      pomo.remain = Number(saved.remain) || pomoTotal();
+      pomo.endAt = Number(saved.endAt) || 0;
+      pomo.running = Boolean(saved.running);
+      if (pomo.running && pomoLeft() <= 0) { pomo.running = false; pomo.remain = pomoTotal(); }
+    } catch (err) { /* 忽略损坏的存档 */ }
+  }
+
+  function pomoRender() {
+    const clock = $('#pomo-clock');
+    if (!clock) return;
+    const left = pomo.running ? pomoLeft() : pomo.remain;
+    const total = pomoTotal();
+    const mins = Math.floor(left / 60000);
+    const secs = Math.floor((left % 60000) / 1000);
+    clock.textContent = `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
+    const phaseEl = $('#pomo-phase');
+    if (phaseEl) phaseEl.textContent = `${POMO_PHASES[pomo.phase].label} ${POMO_PHASES[pomo.phase].minutes} 分`;
+    const bar = $('#pomo-progress');
+    if (bar) bar.style.width = `${Math.max(0, Math.min(100, (1 - left / total) * 100))}%`;
+    const toggle = $('#pomo-toggle');
+    if (toggle) toggle.textContent = pomo.running ? '暂停' : '开始';
+    const box = $('#pomo');
+    if (box) box.classList.toggle('is-running', pomo.running);
+  }
+
+  function pomoFinish() {
+    const finished = pomo.phase;
+    pomo.phase = finished === 'work' ? 'break' : 'work';
+    pomo.remain = pomoTotal();
+    pomo.endAt = Date.now() + pomo.remain;
+    pomo.running = true;
+    toast(finished === 'work' ? '专注结束，休息 5 分钟' : '休息结束，开始下一个番茄', 'success');
+    pomoSave();
+    pomoRender();
+  }
+
+  function pomoTick() {
+    if (!pomo.running) return;
+    if (pomoLeft() <= 0) { pomoFinish(); return; }
+    pomoRender();
+  }
+
+  function wirePomodoro() {
+    if (!POMO_PHASES[pomo.phase]) pomo.phase = 'work';
+    pomoRestore();
+    const toggle = $('#pomo-toggle');
+    const reset = $('#pomo-reset');
+    if (!toggle || !reset) return;
+
+    toggle.addEventListener('click', () => {
+      if (pomo.running) {
+        pomo.remain = pomoLeft();
+        pomo.running = false;
+      } else {
+        pomo.endAt = Date.now() + pomo.remain;
+        pomo.running = true;
+      }
+      pomoSave();
+      pomoRender();
+    });
+
+    reset.addEventListener('click', () => {
+      pomo.running = false;
+      pomo.phase = 'work';
+      pomo.remain = pomoTotal();
+      pomo.endAt = 0;
+      pomoSave();
+      pomoRender();
+    });
+
+    if (pomo.timer) clearInterval(pomo.timer);
+    pomo.timer = setInterval(pomoTick, 1000);
+    pomoRender();
   }
 
   // ---------- 全局搜索（会议 / 待办 / 会议室，首键触发懒加载） ----------

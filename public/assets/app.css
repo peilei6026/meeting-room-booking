@@ -337,6 +337,44 @@ p {
 .gs-title { font-size: 13.5px; color: var(--ink); }
 .gs-sub { font-size: 11.5px; color: var(--muted); margin-top: 1px; }
 
+/* 番茄时间 */
+.pomo {
+  margin: 0 14px 12px;
+  padding: 10px 12px 11px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--surface-2);
+}
+.pomo-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  font-size: 11.5px;
+  color: var(--muted);
+}
+.pomo-title { font-weight: 600; color: var(--ink); }
+.pomo-phase { font-variant-numeric: tabular-nums; }
+.pomo-clock {
+  font-size: 21px;
+  font-weight: 700;
+  letter-spacing: 0.5px;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink);
+  margin: 5px 0 6px;
+}
+.pomo.is-running .pomo-clock { color: var(--primary-strong); }
+.pomo-bar {
+  height: 4px;
+  border-radius: 999px;
+  background: var(--line-soft);
+  overflow: hidden;
+  margin-bottom: 9px;
+}
+.pomo-bar span { display: block; height: 100%; width: 0; background: var(--primary); border-radius: 999px; transition: width 0.9s linear; }
+.pomo-actions { display: flex; gap: 6px; }
+.pomo-actions .btn { flex: 1 1 0; padding: 4px 0; }
+
 .notif-item {
   display: flex;
   gap: 10px;
@@ -2991,6 +3029,106 @@ textarea:focus {
   gap: 16px;
   align-items: start;
 }
+
+/* 参会人选择 */
+.hint-inline { color: var(--muted); font-weight: 400; font-size: 11.5px; margin-left: 4px; }
+.invitee-box { display: flex; flex-direction: column; gap: 8px; }
+.invitee-chosen { gap: 6px; }
+.chip.is-busy { border-color: var(--warning, #f59e0b); color: #9a5b09; background: #fef4e2; }
+.invitee-options {
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  max-height: 190px;
+  overflow-y: auto;
+  background: var(--surface);
+}
+.invitee-option {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 8px 10px;
+  border: none;
+  border-bottom: 1px solid var(--line-soft);
+  background: transparent;
+  text-align: left;
+  cursor: pointer;
+  font: inherit;
+  color: var(--ink);
+}
+.invitee-option:last-child { border-bottom: none; }
+.invitee-option:hover { background: var(--nav-hover); }
+.invitee-name { font-weight: 600; flex: none; }
+.invitee-meta { color: var(--muted); font-size: 11.5px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.invitee-flag { margin-left: auto; flex: none; font-size: 11px; color: #9a5b09; background: #fef4e2; border-radius: 999px; padding: 1px 8px; }
+
+/* 利用率看板 */
+.util-rooms { padding: 4px 18px 10px; }
+.util-row {
+  display: grid;
+  grid-template-columns: minmax(64px, 1fr) minmax(60px, 1.6fr) 44px auto;
+  gap: 10px;
+  align-items: center;
+  padding: 6px 0;
+  font-size: 12.5px;
+}
+.util-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.util-bar { height: 6px; border-radius: 999px; background: var(--line-soft); overflow: hidden; }
+.util-bar span { display: block; height: 100%; background: var(--primary); border-radius: 999px; }
+.util-value { text-align: right; font-variant-numeric: tabular-nums; font-weight: 600; }
+.util-meta { color: var(--muted); font-size: 11.5px; white-space: nowrap; }
+.util-hours {
+  display: flex;
+  gap: 3px;
+  align-items: flex-end;
+  height: 58px;
+  padding: 0 18px 6px;
+  border-bottom: 1px solid var(--line-soft);
+}
+.util-hour {
+  flex: 1 1 0;
+  min-width: 0;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 2px;
+}
+.util-hour span { width: 100%; min-height: 2px; background: var(--primary-soft); border-radius: 3px 3px 0 0; }
+.util-hour em { font-style: normal; font-size: 10px; color: var(--muted); }
+.util-foot {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 8px 18px 12px;
+  font-size: 11.5px;
+  color: var(--muted);
+}
+
+/* 同事忙闲 */
+.busy-list { max-height: 300px; overflow-y: auto; }
+.busy-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 9px 18px;
+  border-bottom: 1px solid var(--line-soft);
+}
+.busy-row:last-child { border-bottom: none; }
+.busy-main { min-width: 0; flex: 1; }
+.busy-name { font-size: 13px; display: flex; align-items: center; gap: 6px; }
+.busy-dept { font-size: 11px; color: var(--muted); }
+.busy-items { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 4px; }
+.busy-slot {
+  font-size: 11px;
+  color: var(--primary-strong);
+  background: var(--primary-soft);
+  border-radius: 5px;
+  padding: 1px 6px;
+  font-variant-numeric: tabular-nums;
+}
+
 .agenda-item {
   display: flex;
   gap: 12px;

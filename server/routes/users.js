@@ -2,7 +2,7 @@
 
 const express = require('express');
 const { db } = require('../db');
-const { requirePermission } = require('../permissions');
+const { requireActive, requirePermission } = require('../permissions');
 const { badRequest, notFound, conflict } = require('../errors');
 const { audit, auditFailure } = require('../audit');
 const { hashPassword, isPhone } = require('../password');
@@ -45,6 +45,23 @@ function assertRole(roleId) {
   if (!role) throw badRequest('角色不存在');
   return role.id;
 }
+
+/** 参会人选择用的轻量人员列表：只要姓名/部门/职位，不含手机号等敏感字段 */
+router.get('/people', requireActive, (req, res) => {
+  const rows = db.prepare(`
+    SELECT id, name, department, position FROM users
+    WHERE status = 'active'
+    ORDER BY department, name
+  `).all();
+  res.json({
+    items: rows.map((r) => ({
+      id: r.id,
+      name: r.name,
+      department: r.department || '',
+      position: r.position || '',
+    })),
+  });
+});
 
 router.get('/', requirePermission('user:read'), (req, res) => {
   const rows = db.prepare(`

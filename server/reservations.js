@@ -94,7 +94,59 @@ function serializeReservation(row) {
     cancelReason: row.cancel_reason || '',
     promotedAt: row.promoted_at || null,
     queuePosition: row.queue_position || null,
+    invitees: [],
   };
+}
+
+/** 批量取参会人，避免按行查询造成 N+1 */
+function attachInvitees(items) {
+  if (!items || !items.length) return items;
+  const ids = items.map((i) => i.id).filter((n) => Number.isInteger(n));
+  if (!ids.length) return items;
+  const params = ids;
+  const rows = db.prepare(`
+    SELECT ri.reservation_id, ri.user_id, u.name, u.department, u.position
+    FROM reservation_invitees ri
+    JOIN users u ON u.id = ri.user_id
+    WHERE ri.reservation_id IN (${ids.map(() => '?').join(',')})
+    ORDER BY u.name
+  `).all(...params);
+  const map = new Map();
+  for (const row of rows) {
+    if (!map.has(row.reservation_id)) map.set(row.reservation_id, []);
+    map.get(row.reservation_id).push({
+      userId: row.user_id,
+      name: row.name || '',
+      department: row.department || '',
+      position: row.position || '',
+    });
+  }
+  for (const item of items) item.invitees = map.get(item.id) || [];
+  return items;
+}
+
+/** 规范化参会人入参：去重、去掉预订人自己、只保留有效启用账号 */
+function normalizeInviteeIds(raw, ownerId) {
+  if (raw === undefined) return null; // 未传表示不改动
+  const list = Array.isArray(raw) ? raw : [];
+  const ids = [...new Set(list.map((v) => Number(v)).filter((n) => Number.isInteger(n) && n > 0))]
+    .filter((id) => id !== Number(ownerId));
+  if (!ids.length) return [];
+  const rows = db.prepare(`
+    SELECT id FROM users
+    WHERE id IN (${ids.map(() => '?').join(',')}) AND status = 'active'
+  `).all(...ids);
+  const ok = new Set(rows.map((r) => r.id));
+  return ids.filter((id) => ok.has(id));
+}
+
+function setInvitees(reservationId, ids) {
+  db.prepare('DELETE FROM reservation_invitees WHERE reservation_id = ?').run(reservationId);
+  const now = Date.now();
+  const insert = db.prepare(
+    'INSERT OR IGNORE INTO reservation_invitees (reservation_id, user_id, created_at) VALUES (?, ?, ?)',
+  );
+  for (const userId of ids) insert.run(reservationId, userId, now);
 }
 
 const baseSelect = `
@@ -128,6 +180,7 @@ function getReservationById(id) {
   if (!row) return null;
   const item = serializeReservation(row);
   item.queuePosition = queuePositionOf(row);
+  attachInvitees([item]);
   return item;
 }
 
@@ -232,6 +285,8 @@ function createReservation({ user, room, input }) {
       status,
       note: input.note,
     });
+    const inviteeIds = normalizeInviteeIds(input.inviteeIds, user.id);
+    if (inviteeIds && inviteeIds.length) setInvitees(id, inviteeIds);
     return id;
   });
 
@@ -278,6 +333,9 @@ function updateReservation({ id, user, input }) {
       WHERE id = ?
     `).run(data.title, data.attendees, data.startAt, data.endAt,
       String(input.note || '').slice(0, 200), Date.now(), id);
+
+    const inviteeIds = normalizeInviteeIds(input.inviteeIds, existingRow.user_id);
+    if (inviteeIds !== null) setInvitees(id, inviteeIds);
   });
   run();
   return getReservationById(id);
@@ -358,11 +416,12 @@ function listReservations({ date, dateFrom, dateTo, roomId, status, scope, userI
   }
   const sql = `${baseSelect} ${where.length ? `WHERE ${where.join(' AND ')}` : ''}
     ORDER BY r.start_at ASC, r.id ASC`;
-  return db.prepare(sql).all(...params).map((row) => {
+  const items = db.prepare(sql).all(...params).map((row) => {
     const item = serializeReservation(row);
     item.queuePosition = queuePositionOf(row);
     return item;
   });
+  return attachInvitees(items);
 }
 
 function getBookingGrid(date, userId) {
@@ -383,6 +442,7 @@ function getBookingGrid(date, userId) {
     if (!byRoom.has(item.roomId)) byRoom.set(item.roomId, []);
     byRoom.get(item.roomId).push(item);
   }
+  attachInvitees([...byRoom.values()].flat());
 
   const mine = db.prepare(`
     ${baseSelect}
@@ -393,6 +453,7 @@ function getBookingGrid(date, userId) {
     item.queuePosition = queuePositionOf(row);
     return item;
   });
+  attachInvitees(mine);
 
   return {
     date,
@@ -461,6 +522,130 @@ function confirmedCount(rows) {
   return n;
 }
 
+/** 同事忙闲：某天全部启用账号的占用时段（只读聚合） */
+function getBusyByDate(date) {
+  const start = time.dayStart(date);
+  const users = db.prepare(`
+    SELECT id, name, department, position FROM users
+    WHERE status = 'active' ORDER BY department, name
+  `).all();
+  const rows = db.prepare(`
+    ${baseSelect}
+    WHERE r.start_at >= ? AND r.start_at < ? AND r.status = 'confirmed'
+    ORDER BY r.start_at
+  `).all(start, start + time.DAY_MS);
+
+  const byUser = new Map();
+  for (const row of rows) {
+    if (!byUser.has(row.user_id)) byUser.set(row.user_id, []);
+    byUser.get(row.user_id).push({
+      id: row.id,
+      title: row.title,
+      roomName: row.room_name || '',
+      date: time.formatDate(row.start_at),
+      startTime: time.formatTime(row.start_at),
+      endTime: displayEndTime(row.start_at, row.end_at),
+      startAt: row.start_at,
+      endAt: row.end_at,
+    });
+  }
+
+  return {
+    date,
+    now: Date.now(),
+    people: users.map((u) => {
+      const items = byUser.get(u.id) || [];
+      return {
+        userId: u.id,
+        name: u.name,
+        department: u.department || '',
+        position: u.position || '',
+        busyCount: items.length,
+        busyMinutes: items.reduce((n, i) => n + (i.endAt - i.startAt) / time.MINUTE_MS, 0),
+        items,
+      };
+    }),
+  };
+}
+
+/** 会议室利用率与高峰分布（只读聚合） */
+function getUtilization(dateFrom, dateTo) {
+  const from = time.isValidDateStr(dateFrom) ? dateFrom : time.todayStr();
+  const to = time.isValidDateStr(dateTo) ? dateTo : from;
+  const startTs = time.dayStart(from);
+  const endTs = time.dayStart(to) + time.DAY_MS;
+  const days = Math.max(1, Math.round((endTs - startTs) / time.DAY_MS));
+
+  const rooms = db.prepare("SELECT * FROM rooms WHERE status = 'active' ORDER BY sort_order, id").all()
+    .map(parseRoom);
+  const rows = db.prepare(`
+    ${baseSelect}
+    WHERE r.start_at >= ? AND r.start_at < ? AND r.status IN ('confirmed', 'waitlist')
+    ORDER BY r.start_at
+  `).all(startTs, endTs);
+
+  const byHour = Array.from({ length: 24 }, (_, h) => ({ hour: h, confirmed: 0, waitlist: 0 }));
+  const byRoom = new Map();
+  for (const row of rows) {
+    if (!byRoom.has(row.room_id)) byRoom.set(row.room_id, []);
+    const item = serializeReservation(row);
+    byRoom.get(row.room_id).push(item);
+    if (row.status === 'confirmed') {
+      const h = Number(time.formatTime(row.start_at).slice(0, 2));
+      if (byHour[h]) byHour[h].confirmed += 1;
+    } else if (row.status === 'waitlist') {
+      const h = Number(time.formatTime(row.start_at).slice(0, 2));
+      if (byHour[h]) byHour[h].waitlist += 1;
+    }
+  }
+
+  const roomStats = rooms.map((room) => {
+    const items = byRoom.get(room.id) || [];
+    const confirmed = items.filter((i) => i.status === 'confirmed');
+    const busyMinutes = confirmed.reduce((n, i) => n + (i.endAt - i.startAt) / time.MINUTE_MS, 0);
+    const openMinutes = Math.max(
+      0,
+      (time.timeToMinutes(room.openEnd) - time.timeToMinutes(room.openStart)) * days,
+    );
+    return {
+      roomId: room.id,
+      name: room.name,
+      location: room.location,
+      capacity: room.capacity,
+      sessions: confirmed.length,
+      waitlistCount: items.filter((i) => i.status === 'waitlist').length,
+      busyMinutes: Math.round(busyMinutes),
+      openMinutes,
+      rate: openMinutes > 0 ? Math.round((busyMinutes / openMinutes) * 1000) / 10 : 0,
+    };
+  });
+
+  const totalSessions = roomStats.reduce((n, r) => n + r.sessions, 0);
+  const totalBusy = roomStats.reduce((n, r) => n + r.busyMinutes, 0);
+  const totalOpen = roomStats.reduce((n, r) => n + r.openMinutes, 0);
+  const peak = byHour.reduce((best, h) => (h.confirmed > (best ? best.confirmed : -1) ? h : best), null);
+  const freeRooms = rooms.length - roomStats.filter((r) => r.busyMinutes > 0).length;
+
+  return {
+    dateFrom: from,
+    dateTo: to,
+    days,
+    now: Date.now(),
+    rooms: roomStats,
+    hours: byHour.slice(7, 22),
+    stats: {
+      sessions: totalSessions,
+      busyMinutes: totalBusy,
+      openMinutes: totalOpen,
+      rate: totalOpen > 0 ? Math.round((totalBusy / totalOpen) * 1000) / 10 : 0,
+      peakHour: peak && peak.confirmed > 0 ? peak.hour : null,
+      peakCount: peak ? peak.confirmed : 0,
+      waitlist: roomStats.reduce((n, r) => n + r.waitlistCount, 0),
+      freeRooms,
+    },
+  };
+}
+
 module.exports = {
   getRules,
   parseRoom,
@@ -475,4 +660,9 @@ module.exports = {
   getBookingGrid,
   getDisplayData,
   validateBooking,
+  attachInvitees,
+  normalizeInviteeIds,
+  setInvitees,
+  getBusyByDate,
+  getUtilization,
 };

@@ -129,6 +129,11 @@ function TodayPage() {
   const [loading, setLoading] = useState(true);
   const [failed, setFailed] = useState('');
   const [busyTpl, setBusyTpl] = useState(0);
+  const [util, setUtil] = useState(null);
+  const [utilRange, setUtilRange] = useState('today');
+  const [busy, setBusy] = useState(null);
+  const [busyDate, setBusyDate] = useState(todayStr());
+  const [busyOnly, setBusyOnly] = useState(false);
   const [suggest, setSuggest] = useState(null);
 
   function load() {
@@ -160,6 +165,24 @@ function TodayPage() {
     const timer = setInterval(() => setNow(Date.now()), 60000);
     return () => clearInterval(timer);
   }, []);
+
+  const fmtDay = (ts) => new Date(ts + 8 * 3600 * 1000).toISOString().slice(0, 10);
+
+  useEffect(() => {
+    const wk = weekRange(today);
+    const from = utilRange === 'week' ? fmtDay(wk.start) : today;
+    const to = utilRange === 'week' ? fmtDay(wk.end - 86400000) : today;
+    api(`/reservations/utilization?dateFrom=${from}&dateTo=${to}`)
+      .then(setUtil)
+      .catch(() => setUtil(null));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [utilRange, today]);
+
+  useEffect(() => {
+    api(`/reservations/busy?date=${busyDate}`)
+      .then(setBusy)
+      .catch(() => setBusy(null));
+  }, [busyDate]);
 
   async function completeTask(task) {
     try {
@@ -236,6 +259,14 @@ function TodayPage() {
   const weekCount = mineList.filter((r) => r.startAt >= week.start && r.startAt < week.end && r.status !== 'cancelled').length;
   const busyNow = rooms.filter((rm) => (rm.reservations || []).some((x) => x.status === 'confirmed' && x.startAt <= now && x.endAt > now)).length;
   const freeNow = rooms.length - busyNow;
+
+  const utilStats = util ? util.stats : null;
+  const utilRooms = util ? (util.rooms || []).slice().sort((a, b) => b.rate - a.rate) : [];
+  const utilHours = util ? (util.hours || []) : [];
+  const peakMax = utilHours.reduce((m, h) => Math.max(m, h.confirmed), 0) || 1;
+  const busyPeople = busy
+    ? (busy.people || []).filter((p) => (busyOnly ? p.busyCount > 0 : true))
+    : [];
 
   const agendaAllDay = [
     ...dayTasks.map((t) => ({ kind: 'todo', id: t.id, title: t.title, note: t.note })),
@@ -432,6 +463,99 @@ function TodayPage() {
                 </section>
               ) : null}
             </div>
+          </div>
+
+          <div className="tdy-grid">
+            <section className="card">
+              <div className="card-head">
+                <div>
+                  <div className="card-title">会议室利用率</div>
+                  <div className="card-sub">
+                    {util
+                      ? `${utilRange === 'week' ? '本周' : '今天'}整体 ${utilStats.rate}%${utilStats.peakHour != null ? ` · 高峰 ${String(utilStats.peakHour).padStart(2, '0')}:00（${utilStats.peakCount} 场）` : ''}`
+                      : '统计中…'}
+                  </div>
+                </div>
+                <div className="chip-row">
+                  <button type="button" className={`chip${utilRange === 'today' ? ' is-on' : ''}`} onClick={() => setUtilRange('today')}>今天</button>
+                  <button type="button" className={`chip${utilRange === 'week' ? ' is-on' : ''}`} onClick={() => setUtilRange('week')}>本周</button>
+                </div>
+              </div>
+              {!util ? (
+                <div className="empty"><strong>统计加载中</strong><span>稍等片刻</span></div>
+              ) : (
+                <>
+                  <div className="util-rooms">
+                    {utilRooms.map((r) => (
+                      <div className="util-row" key={r.roomId}>
+                        <div className="util-name" title={r.name}>{r.name}</div>
+                        <div className="util-bar" aria-hidden="true">
+                          <span style={{ width: `${Math.min(100, r.rate)}%` }} />
+                        </div>
+                        <div className="util-value">{r.rate}%</div>
+                        <div className="util-meta">{r.sessions} 场{r.waitlistCount ? ` · 候补 ${r.waitlistCount}` : ''}</div>
+                      </div>
+                    ))}
+                  </div>
+                  <div className="util-hours">
+                    {utilHours.map((h) => (
+                      <div className="util-hour" key={h.hour} title={`${String(h.hour).padStart(2, '0')}:00 · ${h.confirmed} 场`}>
+                        <span style={{ height: `${Math.round((h.confirmed / peakMax) * 100)}%` }} />
+                        {h.hour % 3 === 0 ? <em>{h.hour}</em> : null}
+                      </div>
+                    ))}
+                  </div>
+                  <div className="util-foot">
+                    <span>共 {utilStats.sessions} 场 · 占用 {Math.round(utilStats.busyMinutes / 60)} 小时</span>
+                    {utilStats.freeRooms ? <span>{utilStats.freeRooms} 间房整段空着</span> : null}
+                  </div>
+                </>
+              )}
+            </section>
+
+            <section className="card">
+              <div className="card-head">
+                <div>
+                  <div className="card-title">同事忙闲</div>
+                  <div className="card-sub">{busy ? `${busy.people.filter((p) => p.busyCount > 0).length} / ${busy.people.length} 人有会` : '统计中…'}</div>
+                </div>
+                <div className="chip-row">
+                  <button type="button" className={`chip${busyOnly ? ' is-on' : ''}`} onClick={() => setBusyOnly((v) => !v)}>{busyOnly ? '只看有会' : '显示全部'}</button>
+                </div>
+              </div>
+              <div className="field" style={{ marginBottom: 10 }}>
+                <input className="input" type="date" value={busyDate} onChange={(e) => setBusyDate(e.target.value)} />
+              </div>
+              {!busy ? (
+                <div className="empty"><strong>忙闲加载中</strong><span>稍等片刻</span></div>
+              ) : busyPeople.length === 0 ? (
+                <div className="empty"><strong>这一天没有人开会</strong><span>整天空闲</span></div>
+              ) : (
+                <div className="busy-list">
+                  {busyPeople.map((p) => (
+                    <div className="busy-row" key={p.userId}>
+                      <div className="busy-main">
+                        <div className="busy-name">{p.name}{p.department ? <span className="busy-dept">{p.department}</span> : null}</div>
+                        {p.items.length ? (
+                          <div className="busy-items">
+                            {p.items.map((it) => (
+                              <span className="busy-slot" key={it.id} title={`${it.title} · ${it.roomName}`}>
+                                {it.startTime}–{it.endTime}
+                              </span>
+                            ))}
+                          </div>
+                        ) : null}
+                      </div>
+                      {p.busyCount ? (
+                        <span className="badge badge-amber">{p.busyCount} 场</span>
+                      ) : (
+                        <span className="badge badge-teal">空闲</span>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              )}
+            </section>
           </div>
 
           {templates.length ? (

@@ -84,6 +84,12 @@ function BookingModal({ data, opts, onClose, onDone }) {
   const [note, setNote] = useState(editing && editing.note ? editing.note : '');
   const [err, setErr] = useState('');
   const [busy, setBusy] = useState(false);
+  const [people, setPeople] = useState([]);
+  const [busyMap, setBusyMap] = useState({});
+  const [inviteeIds, setInviteeIds] = useState(
+    editing && Array.isArray(editing.invitees) ? editing.invitees.map((i) => i.userId) : [],
+  );
+  const [peopleKw, setPeopleKw] = useState('');
 
   const room = rooms.find((r) => r.id === Number(roomId)) || rooms[0];
   const openS = timeToMin(room.openStart);
@@ -113,6 +119,45 @@ function BookingModal({ data, opts, onClose, onDone }) {
       return capBad ? ' · 容量不足' : ' · 时段冲突';
     }
     return ' · 空闲';
+  }
+
+  useEffect(() => {
+    api('/users/people')
+      .then((d) => setPeople(d.items || []))
+      .catch(() => setPeople([]));
+  }, []);
+
+  useEffect(() => {
+    api(`/reservations/busy?date=${date}`)
+      .then((d) => {
+        const map = {};
+        (d.people || []).forEach((p) => { map[p.userId] = p; });
+        setBusyMap(map);
+      })
+      .catch(() => setBusyMap({}));
+  }, [date]);
+
+  /** 所选同事在该时段是否已有会议，返回冲突项 */
+  function inviteeConflict(userId) {
+    const p = busyMap[userId];
+    if (!p || !start || !duration) return null;
+    const s = timeToMin(start);
+    const e = s + duration;
+    return (p.items || []).find((it) => minsOfTs(it.startAt) < e && minsOfTs(it.endAt) > s) || null;
+  }
+
+  const kwPeople = peopleKw.trim().toLowerCase();
+  const peopleOptions = people
+    .filter((p) => !inviteeIds.includes(p.id))
+    .filter((p) => !kwPeople || `${p.name}${p.department || ''}`.toLowerCase().includes(kwPeople))
+    .slice(0, 12);
+
+  function toggleInvitee(id) {
+    setInviteeIds((list) => {
+      const next = list.includes(id) ? list.filter((x) => x !== id) : [...list, id];
+      setAttendees((cur) => (cur === '' || cur === '0' ? String(next.length + 1) : cur));
+      return next;
+    });
   }
 
   const startOptions = [];
@@ -186,6 +231,7 @@ function BookingModal({ data, opts, onClose, onDone }) {
       title: title.trim(),
       attendees: attendeeCount,
       note: note.trim(),
+      inviteeIds,
     };
     setBusy(true);
     try {
@@ -255,6 +301,55 @@ function BookingModal({ data, opts, onClose, onDone }) {
           </div>
           <div className="form-grid" style={{ marginTop: 14 }}>
             <div className="field">
+              <label>参会人 <span className="hint-inline">可选，用于名单与站内邀请</span></label>
+              <div className="invitee-box">
+                {inviteeIds.length ? (
+                  <div className="chip-row invitee-chosen">
+                    {inviteeIds.map((id) => {
+                      const person = people.find((p) => p.id === id);
+                      const hit = inviteeConflict(id);
+                      return (
+                        <button
+                          key={id}
+                          type="button"
+                          className={`chip is-on${hit ? ' is-busy' : ''}`}
+                          title={hit ? `该时段在 ${hit.roomName} 有「${hit.title}」` : '点击移除'}
+                          onClick={() => toggleInvitee(id)}
+                        >
+                          {person ? person.name : `#${id}`}{hit ? ' · 冲突' : ''} ×
+                        </button>
+                      );
+                    })}
+                  </div>
+                ) : null}
+                <input
+                  className="input"
+                  placeholder="输入姓名或部门搜索同事"
+                  value={peopleKw}
+                  onChange={(e) => setPeopleKw(e.target.value)}
+                />
+                {peopleKw.trim() && peopleOptions.length ? (
+                  <div className="invitee-options">
+                    {peopleOptions.map((p) => {
+                      const hit = inviteeConflict(p.id);
+                      return (
+                        <button key={p.id} type="button" className="invitee-option" onClick={() => { toggleInvitee(p.id); setPeopleKw(''); }}>
+                          <span className="invitee-name">{p.name}</span>
+                          <span className="invitee-meta">{p.department || '未设部门'}{p.position ? ` · ${p.position}` : ''}</span>
+                          {hit ? <span className="invitee-flag">该时段有会</span> : null}
+                        </button>
+                      );
+                    })}
+                  </div>
+                ) : null}
+                {peopleKw.trim() && !peopleOptions.length ? (
+                  <div className="hint">没有匹配的同事</div>
+                ) : null}
+              </div>
+            </div>
+          </div>
+          <div className="form-grid">
+            <div className="field">
               <label>备注</label>
               <textarea className="input" maxLength={200} placeholder="可选，例如：需要提前准备白板笔" value={note} onChange={(e) => setNote(e.target.value)} />
             </div>
@@ -306,6 +401,12 @@ function DetailModal({ item, me, onClose, onEdit, onCancel, onTask, onTemplate }
           <dt>时间</dt><dd>{item.date} {item.startTime}–{item.endTime}</dd>
           <dt>预订人</dt><dd>{item.userName}</dd>
           <dt>参会人数</dt><dd>{item.attendees ? `${item.attendees} 人` : '未填写'}</dd>
+          {item.invitees && item.invitees.length ? (
+            <>
+              <dt>参会人</dt>
+              <dd>{item.invitees.map((i) => i.name).join('、')}</dd>
+            </>
+          ) : null}
           <dt>状态</dt>
           <dd>
             {item.status === 'confirmed'

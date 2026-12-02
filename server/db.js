@@ -109,6 +109,14 @@ CREATE INDEX IF NOT EXISTS idx_reservations_room_time
   ON reservations(room_id, status, start_at, end_at);
 CREATE INDEX IF NOT EXISTS idx_reservations_user ON reservations(user_id, start_at);
 
+CREATE TABLE IF NOT EXISTS reservation_invitees (
+  reservation_id INTEGER NOT NULL REFERENCES reservations(id) ON DELETE CASCADE,
+  user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  created_at INTEGER NOT NULL DEFAULT 0,
+  PRIMARY KEY (reservation_id, user_id)
+);
+CREATE INDEX IF NOT EXISTS idx_invitees_user ON reservation_invitees(user_id);
+
 CREATE TABLE IF NOT EXISTS settings (
   key TEXT PRIMARY KEY,
   value TEXT NOT NULL,

@@ -6,6 +6,7 @@ const { requireActive, requirePermission, hasPermission } = require('../permissi
 const {
   createReservation, updateReservation, cancelReservation, getReservationById,
   listReservations, getBookingGrid, getRules, parseRoom,
+  getBusyByDate, getUtilization,
 } = require('../reservations');
 const { badRequest, notFound, forbidden } = require('../errors');
 const { audit, auditFailure } = require('../audit');
@@ -51,6 +52,31 @@ router.get('/', requireActive, (req, res, next) => {
   }
 });
 
+router.get('/busy', requireActive, (req, res, next) => {
+  try {
+    const date = req.query.date || time.todayStr();
+    if (!time.isValidDateStr(date)) throw badRequest('日期格式不正确');
+    res.json(getBusyByDate(date));
+  } catch (err) {
+    next(err);
+  }
+});
+
+router.get('/utilization', requireActive, (req, res, next) => {
+  try {
+    const dateFrom = req.query.dateFrom || time.todayStr();
+    const dateTo = req.query.dateTo || dateFrom;
+    if (!time.isValidDateStr(dateFrom)) throw badRequest('开始日期格式不正确');
+    if (!time.isValidDateStr(dateTo)) throw badRequest('结束日期格式不正确');
+    if (time.dayStart(dateTo) < time.dayStart(dateFrom)) throw badRequest('结束日期不能早于开始日期');
+    const span = (time.dayStart(dateTo) - time.dayStart(dateFrom)) / time.DAY_MS;
+    if (span > 92) throw badRequest('统计区间最长 92 天');
+    res.json(getUtilization(dateFrom, dateTo));
+  } catch (err) {
+    next(err);
+  }
+});
+
 router.get('/:id', requireActive, (req, res, next) => {
   try {
     const item = getReservationById(Number(req.params.id));
@@ -82,8 +108,21 @@ router.post('/', requirePermission('reservation:create'), (req, res, next) => {
         id: reservation.id, room: reservation.roomName, title: reservation.title,
         date: reservation.date, start: reservation.startTime, end: reservation.endTime,
         status: reservation.status,
+        invitees: (reservation.invitees || []).map((i) => i.name).join('、'),
       },
     });
+    if (reservation.status === 'confirmed') {
+      for (const person of reservation.invitees || []) {
+        notify.create({
+          userId: person.userId,
+          type: 'info',
+          title: '会议邀请',
+          body: `${reservation.date} ${reservation.startTime}–${reservation.endTime} · ${reservation.roomName} · ${reservation.title}（预订人 ${reservation.userName}）`,
+          refType: 'reservation',
+          refId: reservation.id,
+        });
+      }
+    }
     notify.create({
       userId: req.user.id,
       type: reservation.status === 'waitlist' ? 'waitlist' : 'created',

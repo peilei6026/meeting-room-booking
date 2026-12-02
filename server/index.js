@@ -52,7 +52,12 @@ app.use(`${config.basePath}/api`, (req, res) => {
 const publicDir = config.publicDir;
 
 // 资源带 ?v=<最新修改时间>，可安全长缓存；改动文件后 mtime 变化即换 URL
+let versionCache = { at: 0, value: '' };
+
 function assetVersion() {
+  const now = Date.now();
+  // 前端热更新不重启进程，版本号必须现算，短缓存避免每次请求都 stat
+  if (now - versionCache.at < 2000 && versionCache.value) return versionCache.value;
   const files = ['app.js', 'app.css', 'display.js', 'display.css'];
   let latest = 0;
   files.forEach((name) => {
@@ -62,15 +67,28 @@ function assetVersion() {
       /* 文件缺失时忽略 */
     }
   });
-  return String(Math.floor(latest) || Date.now());
+  try {
+    const mfDir = path.join(publicDir, 'assets', 'mf');
+    fs.readdirSync(mfDir).forEach((name) => {
+      if (!name.endsWith('.js') && !name.endsWith('.css')) return;
+      try {
+        latest = Math.max(latest, fs.statSync(path.join(mfDir, name)).mtimeMs);
+      } catch (err) {
+        /* 单个文件缺失时忽略 */
+      }
+    });
+  } catch (err) {
+    /* 还没有微应用产物时忽略 */
+  }
+  versionCache = { at: now, value: String(Math.floor(latest) || Date.now()) };
+  return versionCache.value;
 }
-const ASSET_VERSION = assetVersion();
 
 function sendPage(res, file) {
   try {
     const html = fs
       .readFileSync(path.join(publicDir, file), 'utf8')
-      .replace(/__V__/g, ASSET_VERSION);
+      .replace(/__V__/g, assetVersion());
     res.setHeader('Cache-Control', 'no-cache');
     res.type('html').send(html);
   } catch (err) {

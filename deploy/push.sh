@@ -15,6 +15,11 @@ SSH="ssh $OPTS"
 
 cd "$ROOT"
 
+if [[ -f web/build.mjs && -d web/node_modules ]]; then
+  echo "⓪ 构建前端微应用"
+  (cd web && node build.mjs) || { echo "构建失败，已停止部署"; exit 1; }
+fi
+
 echo "① 打包本地代码"
 tar czf "$PKG" \
   --exclude node_modules --exclude data --exclude .env --exclude .git \

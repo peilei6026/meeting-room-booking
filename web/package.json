@@ -1,0 +1,18 @@
+{
+  "name": "meeting-web-mf",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "description": "前端微应用：每个页面独立构建、独立加载",
+  "scripts": {
+    "build": "node build.mjs"
+  },
+  "dependencies": {
+    "react": "^19.2.0",
+    "react-dom": "^19.2.0"
+  },
+  "devDependencies": {
+    "@vitejs/plugin-react": "^5.1.0",
+    "vite": "^7.1.0"
+  }
+}

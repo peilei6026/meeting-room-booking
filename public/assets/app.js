@@ -455,6 +455,69 @@
     return hash || 'book';
   }
 
+  // ---------- 前端微应用（独立构建、按需加载、互不影响） ----------
+  const MF_APPS = { quadrant: { file: 'quadrant.js', global: 'MFQUADRANT' } };
+  const mfState = { name: null, app: null, token: 0 };
+  const mfLoads = {};
+
+  function mfVersion() {
+    const link = document.querySelector('link[href*="app.css?v="]');
+    if (!link) return String(Date.now());
+    const m = (link.getAttribute('href') || '').match(/v=([^&]+)/);
+    return m ? m[1] : String(Date.now());
+  }
+
+  function mfLeave() {
+    mfState.token += 1;
+    if (mfState.app && typeof mfState.app.unmount === 'function') {
+      try { mfState.app.unmount(); } catch (err) { console.error('[mf] unmount', err); }
+    }
+    mfState.app = null;
+    mfState.name = null;
+  }
+
+  function mfLoad(name) {
+    if (mfLoads[name]) return mfLoads[name];
+    const meta = MF_APPS[name];
+    mfLoads[name] = new Promise((resolve, reject) => {
+      const script = document.createElement('script');
+      script.src = `assets/mf/${meta.file}?v=${mfVersion()}`;
+      script.async = true;
+      script.onload = () => {
+        const app = window[meta.global];
+        if (app && typeof app.mount === 'function') resolve(app);
+        else reject(new Error('微应用没有导出 mount'));
+      };
+      script.onerror = () => reject(new Error('微应用脚本加载失败'));
+      document.head.appendChild(script);
+    });
+    return mfLoads[name];
+  }
+
+  async function mfEnter(name) {
+    if (mfState.name === name && mfState.app) return;
+    const token = mfState.token + 1;
+    mfLeave();
+    loadingView();
+    try {
+      const app = await mfLoad(name);
+      if (token !== mfState.token) return;
+      const view = $('#view');
+      if (!view) return;
+      view.innerHTML = '';
+      mfState.name = name;
+      mfState.app = app;
+      app.mount(view, { toast });
+    } catch (err) {
+      console.error('[mf]', err);
+      mfState.app = null;
+      mfState.name = null;
+      toast('新版页面加载失败，已回退旧界面', 'error');
+      if (name === 'quadrant') renderQuadrant();
+      else if (name === 'book') renderBook();
+    }
+  }
+
   function renderRoute() {
     const items = navItems();
     const allowed = items.map((i) => i.key);
@@ -468,6 +531,8 @@
     const view = $('#view');
     if (view) view.style.maxWidth = route === 'quadrant' ? '1560px' : '';
     $$('#nav a').forEach((a) => a.classList.toggle('active', a.dataset.route === route));
+    if (MF_APPS[route]) { mfEnter(route); return; }
+    mfLeave();
     if (route === 'book') renderBook();
     else if (route === 'quadrant') renderQuadrant();
     else if (route === 'rooms') renderRooms();

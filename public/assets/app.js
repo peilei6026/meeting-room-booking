@@ -453,7 +453,10 @@
   }
 
   // ---------- 前端微应用（独立构建、按需加载、互不影响） ----------
-  const MF_APPS = { quadrant: { file: 'quadrant.js', global: 'MFQUADRANT' } };
+  const MF_APPS = {
+    quadrant: { file: 'quadrant.js', global: 'MFQUADRANT' },
+    book: { file: 'book.js', global: 'MFBOOK' },
+  };
   const mfState = { name: null, app: null, token: 0 };
   const mfLoads = {};
 

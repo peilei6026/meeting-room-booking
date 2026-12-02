@@ -1,0 +1,592 @@
+import { createRoot } from 'react-dom/client';
+import { useEffect, useState } from 'react';
+import { api } from '../../lib/api.js';
+import { toast, Modal } from '../../lib/ui.jsx';
+
+const OFFSET_MS = 8 * 60 * 60 * 1000;
+const WEEKDAYS = ['周日', '周一', '周二', '周三', '周四', '周五', '周六'];
+const pad2 = (n) => String(n).padStart(2, '0');
+
+function todayStr() {
+  const d = new Date(Date.now() + OFFSET_MS);
+  return `${d.getUTCFullYear()}-${pad2(d.getUTCMonth() + 1)}-${pad2(d.getUTCDate())}`;
+}
+
+function addDays(dateStr, n) {
+  const [y, m, d] = dateStr.split('-').map(Number);
+  const dt = new Date(Date.UTC(y, m - 1, d, 12, 0, 0) + n * 86400000);
+  return `${dt.getUTCFullYear()}-${pad2(dt.getUTCMonth() + 1)}-${pad2(dt.getUTCDate())}`;
+}
+
+function weekdayOf(dateStr) {
+  const [y, m, d] = dateStr.split('-').map(Number);
+  return WEEKDAYS[new Date(Date.UTC(y, m - 1, d)).getUTCDay()];
+}
+
+function dateLabel(dateStr) {
+  const [, m, d] = dateStr.split('-').map(Number);
+  return `${m} 月 ${d} 日 · ${weekdayOf(dateStr)}`;
+}
+
+function timeToMin(value) {
+  const [h, m] = String(value || '00:00').split(':').map(Number);
+  return h * 60 + m;
+}
+
+function minsToTime(min) {
+  return `${pad2(Math.floor(min / 60))}:${pad2(min % 60)}`;
+}
+
+function minsOfTs(ts) {
+  const d = new Date(Number(ts) + OFFSET_MS);
+  return d.getUTCHours() * 60 + d.getUTCMinutes();
+}
+
+function nowMinutes() {
+  const d = new Date(Date.now() + OFFSET_MS);
+  return d.getUTCHours() * 60 + d.getUTCMinutes();
+}
+
+const can = (me, perm) => Boolean(me && Array.isArray(me.permissions) && me.permissions.includes(perm));
+
+function roomOptionLabel(room) {
+  return `${room.name}${room.location ? `（${room.location}）` : ''}${room.capacity ? ` · ${room.capacity} 人` : ''}`;
+}
+
+function findItem(grid, id) {
+  if (!grid) return null;
+  const all = (grid.rooms || []).flatMap((r) => (r.reservations || []).map((x) => ({ ...x, roomName: x.roomName || r.name, roomLocation: x.roomLocation || r.location })));
+  return all.find((r) => r.id === id) || (grid.myReservations || []).find((r) => r.id === id) || null;
+}
+
+function BookingModal({ data, opts, onClose, onDone }) {
+  const rooms = data.rooms;
+  const rules = data.rules;
+  const editing = opts.reservation || null;
+  const [roomId, setRoomId] = useState(editing ? editing.roomId : opts.roomId || rooms[0].id);
+  const [date, setDate] = useState(opts.date || data.date);
+  const [start, setStart] = useState('');
+  const [duration, setDuration] = useState(0);
+  const [title, setTitle] = useState(editing ? editing.title : '');
+  const [attendees, setAttendees] = useState(editing && editing.attendees ? String(editing.attendees) : '');
+  const [note, setNote] = useState(editing && editing.note ? editing.note : '');
+  const [err, setErr] = useState('');
+  const [busy, setBusy] = useState(false);
+
+  const room = rooms.find((r) => r.id === Number(roomId)) || rooms[0];
+  const openS = timeToMin(room.openStart);
+  const openE = timeToMin(room.openEnd);
+  const isToday = date === todayStr();
+
+  const startOptions = [];
+  for (let m = openS; m < openE; m += rules.slotMinutes) {
+    if (isToday && m <= nowMinutes()) continue;
+    startOptions.push(minsToTime(m));
+  }
+
+  const maxDur = start ? Math.min(rules.maxDurationMinutes, openE - timeToMin(start)) : 0;
+  const durOptions = [];
+  if (start) {
+    for (let d = rules.slotMinutes; d <= maxDur; d += rules.slotMinutes) durOptions.push(d);
+  }
+
+  useEffect(() => {
+    const list = startOptions.slice();
+    if (editing) {
+      if (!list.includes(editing.startTime)) list.push(editing.startTime);
+      setStart(editing.startTime);
+      return;
+    }
+    const pref = opts.startTime;
+    setStart(list.includes(pref) ? pref : list[0] || '');
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [roomId, date]);
+
+  useEffect(() => {
+    if (!start) {
+      setDuration(0);
+      return;
+    }
+    if (editing) {
+      const want = Math.round((editing.endAt - editing.startAt) / 60000);
+      setDuration(durOptions.includes(want) ? want : durOptions[0] || 0);
+      return;
+    }
+    setDuration(durOptions.includes(60) ? 60 : durOptions[0] || 0);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [start]);
+
+  async function submit(e) {
+    e.preventDefault();
+    setErr('');
+    if (!start || !duration) {
+      setErr('请选择有效的开始时间与时长');
+      return;
+    }
+    if (!title.trim()) {
+      setErr('请填写会议主题');
+      return;
+    }
+    const body = {
+      roomId: Number(roomId),
+      date,
+      startTime: start,
+      endTime: minsToTime(timeToMin(start) + duration),
+      title: title.trim(),
+      attendees: Number(attendees || 0),
+      note: note.trim(),
+    };
+    setBusy(true);
+    try {
+      const res = editing
+        ? await api(`/reservations/${editing.id}`, { method: 'PUT', body })
+        : await api('/reservations', { method: 'POST', body });
+      if (res.waitlisted) toast('已进入候补队列，有空位时自动转正', 'warn');
+      else toast(res.message || '操作成功', 'success');
+      onDone(body.date);
+    } catch (e2) {
+      setBusy(false);
+      const conflicts =
+        e2.extra && Array.isArray(e2.extra.conflicts)
+          ? e2.extra.conflicts.map((c) => `${c.startTime}–${c.endTime} ${c.title}`).join('；')
+          : '';
+      setErr(conflicts ? `${e2.message}（${conflicts}）` : e2.message);
+    }
+  }
+
+  return (
+    <Modal onClose={onClose}>
+      <div className="modal-head">
+        <div className="modal-title">{editing ? '修改预订' : '新建预订'}</div>
+        <button className="modal-close" type="button" onClick={onClose}>×</button>
+      </div>
+      <form onSubmit={submit}>
+        <div className="modal-body">
+          <div className="form-grid cols-2">
+            <div className="field">
+              <label>会议室</label>
+              <select className="input" value={roomId} disabled={Boolean(editing)} onChange={(e) => setRoomId(Number(e.target.value))}>
+                {rooms.map((r) => (
+                  <option key={r.id} value={r.id}>{roomOptionLabel(r)}</option>
+                ))}
+              </select>
+            </div>
+            <div className="field">
+              <label>日期</label>
+              <input className="input" type="date" value={date} disabled={Boolean(editing)} onChange={(e) => setDate(e.target.value)} />
+            </div>
+            <div className="field">
+              <label>开始时间</label>
+              <select className="input" value={start} onChange={(e) => setStart(e.target.value)}>
+                {startOptions.length ? startOptions.map((t) => <option key={t} value={t}>{t}</option>) : <option value="">当日已无可预订时段</option>}
+              </select>
+            </div>
+            <div className="field">
+              <label>时长</label>
+              <select className="input" value={duration} onChange={(e) => setDuration(Number(e.target.value))}>
+                {durOptions.length ? durOptions.map((d) => (
+                  <option key={d} value={d}>{d} 分钟 · 至 {minsToTime(timeToMin(start) + d)}</option>
+                )) : <option value="">—</option>}
+              </select>
+            </div>
+            <div className="field">
+              <label>会议主题 <span style={{ color: 'var(--danger)' }}>*</span></label>
+              <input className="input" maxLength={60} placeholder="如：产品周会" value={title} onChange={(e) => setTitle(e.target.value)} />
+            </div>
+            <div className="field">
+              <label>参会人数</label>
+              <input className="input" type="number" min={0} step={1} placeholder="可选" value={attendees} onChange={(e) => setAttendees(e.target.value)} />
+            </div>
+          </div>
+          <div className="form-grid" style={{ marginTop: 14 }}>
+            <div className="field">
+              <label>备注</label>
+              <textarea className="input" maxLength={200} placeholder="可选，例如：需要提前准备白板笔" value={note} onChange={(e) => setNote(e.target.value)} />
+            </div>
+          </div>
+          <p className="hint" style={{ marginTop: 12 }}>
+            开放时段 {room.openStart}–{room.openEnd} · {rules.slotMinutes} 分钟/槽 · 单次最长 {rules.maxDurationMinutes} 分钟 · 冲突时
+            {rules.conflictStrategy === 'waitlist' ? '进入候补队列' : '拒绝并提示冲突'}
+          </p>
+          <div className="form-error">{err}</div>
+        </div>
+        <div className="modal-foot">
+          <button type="button" className="btn" onClick={onClose}>取消</button>
+          <button type="submit" className="btn btn-primary" disabled={busy}>{editing ? '保存修改' : '提交预订'}</button>
+        </div>
+      </form>
+    </Modal>
+  );
+}
+
+function DetailModal({ item, me, onClose, onEdit, onCancel }) {
+  const own = me && item.userId === me.id;
+  const editable = item.status !== 'cancelled' && (own || can(me, 'reservation:update'));
+  const cancelable = item.status !== 'cancelled' && (own || can(me, 'reservation:delete'));
+
+  return (
+    <Modal onClose={onClose}>
+      <div className="modal-head">
+        <div className="modal-title">预订详情</div>
+        <button className="modal-close" type="button" onClick={onClose}>×</button>
+      </div>
+      <div className="modal-body">
+        <dl className="detail-list">
+          <dt>会议主题</dt><dd>{item.title}</dd>
+          <dt>会议室</dt><dd>{item.roomName}{item.roomLocation ? ` · ${item.roomLocation}` : ''}</dd>
+          <dt>时间</dt><dd>{item.date} {item.startTime}–{item.endTime}</dd>
+          <dt>预订人</dt><dd>{item.userName}</dd>
+          <dt>参会人数</dt><dd>{item.attendees ? `${item.attendees} 人` : '未填写'}</dd>
+          <dt>状态</dt>
+          <dd>
+            {item.status === 'confirmed'
+              ? <span className="badge badge-teal">已确认</span>
+              : item.status === 'waitlist'
+                ? <span className="badge badge-amber">候补第 {item.queuePosition} 位</span>
+                : <span className="badge badge-gray">已取消</span>}
+          </dd>
+          {item.note ? (<><dt>备注</dt><dd>{item.note}</dd></>) : null}
+          {item.cancelReason ? (<><dt>取消原因</dt><dd>{item.cancelReason}</dd></>) : null}
+        </dl>
+      </div>
+      <div className="modal-foot">
+        <button className="btn" type="button" onClick={onClose}>关闭</button>
+        {editable ? <button className="btn" type="button" onClick={() => onEdit(item)}>修改</button> : null}
+        {cancelable ? <button className="btn btn-danger" type="button" onClick={() => onCancel(item)}>取消预订</button> : null}
+      </div>
+    </Modal>
+  );
+}
+
+function CancelModal({ item, onClose, onConfirm, busy }) {
+  const [reason, setReason] = useState('');
+  return (
+    <Modal onClose={onClose}>
+      <div className="modal-head">
+        <div className="modal-title">取消预订</div>
+        <button className="modal-close" type="button" onClick={onClose}>×</button>
+      </div>
+      <div className="modal-body">
+        <p style={{ margin: 0 }}>确认取消「{item.title}」（{item.date} {item.startTime}–{item.endTime}）吗？</p>
+        <div className="field" style={{ marginTop: 14 }}>
+          <label>取消原因（可选）</label>
+          <input className="input" maxLength={100} placeholder="如：会议改期" value={reason} onChange={(e) => setReason(e.target.value)} />
+        </div>
+      </div>
+      <div className="modal-foot">
+        <button className="btn" type="button" onClick={onClose}>再想想</button>
+        <button className="btn btn-danger" type="button" disabled={busy} onClick={() => onConfirm(reason.trim())}>确认取消</button>
+      </div>
+    </Modal>
+  );
+}
+
+let savedDate = todayStr();
+
+function BookingPage() {
+  const [date, setDate] = useState(savedDate);
+  const [grid, setGrid] = useState(null);
+  const [me, setMe] = useState(null);
+  const [failed, setFailed] = useState('');
+  const [booking, setBooking] = useState(null);
+  const [detail, setDetail] = useState(null);
+  const [cancelTarget, setCancelTarget] = useState(null);
+  const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    let alive = true;
+    api('/auth/me').then((d) => { if (alive) setMe(d.user); }).catch(() => {});
+    return () => { alive = false; };
+  }, []);
+
+  useEffect(() => {
+    let alive = true;
+    setFailed('');
+    api(`/reservations/grid?date=${date}`)
+      .then((d) => { if (alive) setGrid(d); })
+      .catch((err) => { if (alive) setFailed(err.message); });
+    return () => { alive = false; };
+  }, [date]);
+
+  function changeDate(next) {
+    savedDate = next;
+    setDate(next);
+  }
+
+  function reload() {
+    api(`/reservations/grid?date=${date}`).then(setGrid).catch((err) => toast(err.message, 'error'));
+  }
+
+  async function openDetail(id) {
+    const local = findItem(grid, id);
+    try {
+      const d = await api(`/reservations/${id}`);
+      setDetail(d.reservation);
+    } catch (err) {
+      if (local) setDetail(local);
+      else toast(err.message, 'error');
+    }
+  }
+
+  async function confirmCancel(reason) {
+    if (!cancelTarget) return;
+    setBusy(true);
+    try {
+      const res = await api(`/reservations/${cancelTarget.id}/cancel`, { method: 'POST', body: { reason: reason || '' } });
+      toast(res.message || '已取消预订', 'success');
+      setCancelTarget(null);
+      reload();
+    } catch (err) {
+      toast(err.message, 'error');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  function clickTrack(e, room) {
+    const rect = e.currentTarget.getBoundingClientRect();
+    const ratio = Math.min(0.9999, Math.max(0, (e.clientX - rect.left) / rect.width));
+    const winStart = timeToMin(grid.rules.workStart);
+    const winEnd = timeToMin(grid.rules.workEnd);
+    let minute = winStart + ratio * (winEnd - winStart);
+    minute = Math.floor(minute / grid.rules.slotMinutes) * grid.rules.slotMinutes;
+    const openS = timeToMin(room.openStart);
+    const openE = timeToMin(room.openEnd);
+    if (minute < openS || minute >= openE) {
+      toast('该时段不在会议室开放时间内', 'warn');
+      return;
+    }
+    if (minute < nowMinutes() && date === todayStr()) {
+      toast('该时段已过去，请选择之后的时间', 'warn');
+      return;
+    }
+    setBooking({ date, roomId: room.id, startTime: minsToTime(minute) });
+  }
+
+  if (failed) {
+    return <div className="empty"><strong>加载失败</strong>{failed}</div>;
+  }
+  if (!grid) return <div className="empty">正在加载…</div>;
+
+  const rules = grid.rules;
+  const winStart = timeToMin(rules.workStart);
+  const winEnd = timeToMin(rules.workEnd);
+  const span = winEnd - winStart;
+  const slot = rules.slotMinutes;
+  const pct = (min) => ((min - winStart) / span) * 100;
+
+  const hours = [];
+  for (let m = Math.ceil(winStart / 60) * 60; m <= winEnd; m += 60) hours.push(m);
+  const gridLines = [];
+  for (let m = winStart + slot; m < winEnd; m += slot) gridLines.push(m);
+
+  const mine = (grid.myReservations || [])
+    .filter((r) => r.endAt >= grid.now)
+    .sort((a, b) => a.startAt - b.startAt);
+
+  const ruleText = `时间槽 ${slot} 分钟 · 单次最长 ${rules.maxDurationMinutes} 分钟 · 冲突策略：${rules.conflictStrategy === 'waitlist' ? '排队候补' : '拒绝'} · 时区 Asia/Shanghai`;
+
+  return (
+    <>
+      <div className="page-head">
+        <div>
+          <h1>事事灵 · 工作台</h1>
+          <p className="sub">{dateLabel(grid.date)} · 点击时间轴空白处快速预订</p>
+        </div>
+        <div className="head-actions">
+          <div className="date-nav">
+            <button className="icon-btn" type="button" title="前一天" onClick={() => changeDate(addDays(date, -1))}>‹</button>
+            <input className="input" type="date" value={date} onChange={(e) => { if (e.target.value) changeDate(e.target.value); }} />
+            <button className="icon-btn" type="button" title="后一天" onClick={() => changeDate(addDays(date, 1))}>›</button>
+            <button className="btn btn-sm btn-ghost" type="button" onClick={() => changeDate(todayStr())}>今天</button>
+          </div>
+          <button
+            className="btn btn-primary"
+            type="button"
+            onClick={() => {
+              const first = grid.rooms[0];
+              setBooking({ date, roomId: first ? first.id : null });
+            }}
+          >
+            + 新建预订
+          </button>
+        </div>
+      </div>
+
+      <div className="legend">
+        <span><i className="dot confirmed" />已确认</span>
+        <span><i className="dot waitlist" />候补</span>
+        <span><i className="dot closed" />非开放时段</span>
+        <span>{ruleText}</span>
+      </div>
+
+      <div className="card board">
+        <div className="board-head">
+          <div>
+            <div className="card-title">会议室占用情况</div>
+            <div className="card-sub">深色块为本人预订，点击任意预订查看详情</div>
+          </div>
+          <div className="badge badge-gray">{grid.rooms.length} 间会议室</div>
+        </div>
+        <div className="board-body">
+          <div className="timeline">
+            <div className="tl-head">
+              {hours.map((m, i) => (
+                <span key={m} className={`hour${i === 0 ? ' first' : ''}`} style={{ left: `${pct(m)}%` }}>{minsToTime(m)}</span>
+              ))}
+            </div>
+            {grid.rooms.length === 0 ? (
+              <div className="empty"><strong>暂无启用中的会议室</strong>请联系管理员在后台添加</div>
+            ) : grid.rooms.map((room) => {
+              const openS = Math.max(timeToMin(room.openStart), winStart);
+              const openE = Math.min(timeToMin(room.openEnd), winEnd);
+              return (
+                <div className="room-row" key={room.id}>
+                  <div className="room-meta">
+                    <div className="room-name">
+                      {room.name}
+                      {room.capacity ? <span className="tag">{room.capacity} 人</span> : null}
+                    </div>
+                    <div className="room-loc">{room.location || '未填写位置'} · {room.openStart}–{room.openEnd}</div>
+                    <div className="room-eq">{(room.equipment || []).join(' · ') || '暂无设备信息'}</div>
+                  </div>
+                  <div className="track" onClick={(e) => clickTrack(e, room)}>
+                    {gridLines.map((m) => (
+                      <div key={m} className={`grid-line${m % 60 === 0 ? ' hour' : ''}`} style={{ left: `${pct(m)}%` }} />
+                    ))}
+                    {openS > winStart ? <div className="outside" style={{ left: 0, width: `${pct(openS)}%` }} /> : null}
+                    {openE < winEnd ? <div className="outside" style={{ left: `${pct(openE)}%`, right: 0 }} /> : null}
+                    {(room.reservations || []).map((r) => {
+                      const s = Math.max(minsOfTs(r.startAt), winStart);
+                      const e = Math.min(minsOfTs(r.endAt), winEnd);
+                      if (e <= s) return null;
+                      const own = me && r.userId === me.id;
+                      const cls = r.status === 'waitlist' ? 'waitlist' : `confirmed${own ? ' own' : ''}`;
+                      const widthPct = Math.max(1.5, ((e - s) / span) * 100);
+                      const compact = widthPct < 7;
+                      const mid = !compact && widthPct < 13;
+                      const waitSuffix = r.status === 'waitlist' ? ' · 候补' : '';
+                      return (
+                        <div
+                          key={r.id}
+                          className={`block ${cls}${compact ? ' is-compact' : ''}`}
+                          style={{ left: `${pct(s)}%`, width: `${widthPct}%` }}
+                          title={`${r.title} · ${r.userName} · ${r.startTime}–${r.endTime}${r.status === 'waitlist' ? ` · 候补第 ${r.queuePosition} 位` : ''}`}
+                          onClick={(ev) => {
+                            ev.stopPropagation();
+                            openDetail(r.id);
+                          }}
+                        >
+                          {compact ? (
+                            <span className="b-sub">{r.startTime}</span>
+                          ) : (
+                            <>
+                              <span className="b-title">{r.title}</span>
+                              <span className={`b-sub${mid ? ' is-mid' : ''}`}>
+                                {r.startTime}–{r.endTime}{mid ? '' : ` · ${r.userName}${waitSuffix}`}
+                              </span>
+                            </>
+                          )}
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+        <div className="board-foot">
+          <span>仅显示 {grid.date} 的预订 · 空白时段点击即可预订</span>
+          <span>{grid.rooms.length} 间会议室 · 共 {grid.rooms.reduce((n, r) => n + (r.reservations || []).length, 0)} 场预订</span>
+        </div>
+      </div>
+
+      <div className="card mine-card">
+        <div className="card-head">
+          <div>
+            <div className="card-title">我的预订</div>
+            <div className="card-sub">即将开始与候补中的预订</div>
+          </div>
+          <span className="badge badge-gray">{mine.length} 条</span>
+        </div>
+        <div className="mine-list">
+          {mine.length ? mine.map((r) => (
+            <div className="mine-item" key={r.id}>
+              <div className="mine-time">
+                {r.date === todayStr() ? '今天' : r.date.slice(5)}<br />{r.startTime}–{r.endTime}
+              </div>
+              <div className="mine-main">
+                <div className="mine-title">{r.title}</div>
+                <div className="mine-sub">
+                  {r.roomName} · {r.roomLocation || ''}{r.attendees ? ` · ${r.attendees} 人` : ''}
+                </div>
+              </div>
+              {r.status === 'waitlist'
+                ? <span className="badge badge-amber">候补第 {r.queuePosition} 位</span>
+                : <span className="badge badge-teal">已确认</span>}
+              <div className="row-actions">
+                <button className="btn btn-sm" type="button" onClick={() => setBooking({ date: r.date, roomId: r.roomId, reservation: r })}>修改</button>
+                <button className="btn btn-sm btn-danger" type="button" onClick={() => setCancelTarget(r)}>取消</button>
+              </div>
+            </div>
+          )) : (
+            <div className="empty"><strong>暂无即将开始的预订</strong>点击上方时间轴空白处即可快速预订</div>
+          )}
+        </div>
+      </div>
+
+      {booking ? (
+        <BookingModal
+          data={grid}
+          opts={booking}
+          onClose={() => setBooking(null)}
+          onDone={(nextDate) => {
+            setBooking(null);
+            if (nextDate !== date) changeDate(nextDate);
+            else reload();
+          }}
+        />
+      ) : null}
+
+      {detail ? (
+        <DetailModal
+          item={detail}
+          me={me}
+          onClose={() => setDetail(null)}
+          onEdit={(item) => {
+            setDetail(null);
+            setBooking({ date: item.date, roomId: item.roomId, reservation: item });
+          }}
+          onCancel={(item) => {
+            setDetail(null);
+            setCancelTarget(item);
+          }}
+        />
+      ) : null}
+
+      {cancelTarget ? (
+        <CancelModal
+          item={cancelTarget}
+          busy={busy}
+          onClose={() => setCancelTarget(null)}
+          onConfirm={confirmCancel}
+        />
+      ) : null}
+    </>
+  );
+}
+
+let reactRoot = null;
+
+export function mount(el) {
+  if (reactRoot) return;
+  reactRoot = createRoot(el);
+  reactRoot.render(<BookingPage />);
+}
+
+export function unmount() {
+  if (!reactRoot) return;
+  reactRoot.unmount();
+  reactRoot = null;
+}

@@ -1737,7 +1737,7 @@
           <button type="submit" class="btn btn-primary">${editing ? '保存' : '创建'}</button>
         </div>
       </form>
-    `);
+    `, { wide: true });
     $$('[data-group-all]').forEach((all) => {
       all.addEventListener('change', () => {
         $$(`[data-perm="${all.dataset.groupAll}"]`).forEach((box) => { box.checked = all.checked; });

@@ -1215,6 +1215,10 @@ table.data tbody tr:hover td {
   font-size: 12.5px;
 }
 
+.auth-error:empty {
+  display: none;
+}
+
 .dev-box {
   margin-top: 26px;
   padding-top: 20px;

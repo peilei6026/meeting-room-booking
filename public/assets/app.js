@@ -90,14 +90,17 @@
     });
     const data = await res.json().catch(() => ({}));
     if (!res.ok) {
+      let silent = false;
       if (res.status === 401 && state.me && state.me.user) {
         state.me.user = null;
         renderLogin();
+        silent = true;
       }
       const err = new Error(data.message || `请求失败（${res.status}）`);
       err.code = data.code;
       err.status = res.status;
       err.extra = data.extra;
+      err.silent = silent;
       throw err;
     }
     return data;
@@ -119,7 +122,7 @@
 
   function handleError(err) {
     if (!err) return;
-    if (err.status === 401) return;
+    if (err.silent) return;
     toast(err.message || '操作失败', 'error');
   }
 
@@ -245,6 +248,7 @@
               <input class="input" id="login-password" type="password"
                      placeholder="密码" autocomplete="current-password">
               <button class="btn btn-primary" type="submit" id="login-submit">登录</button>
+              <div class="auth-error" id="login-error"></div>
             </form>
             ${feishuEnabled
               ? `<div class="login-alt">或</div>
@@ -282,6 +286,8 @@
         e.preventDefault();
         const phone = $('#login-phone').value.trim();
         const password = $('#login-password').value;
+        const errBox = $('#login-error');
+        if (errBox) errBox.textContent = '';
         if (!/^1[3-9]\d{9}$/.test(phone)) return toast('请输入正确的手机号', 'warn');
         if (!password) return toast('请输入密码', 'warn');
         const btn = $('#login-submit');
@@ -293,7 +299,14 @@
         } catch (err) {
           btn.disabled = false;
           btn.textContent = '登录';
-          handleError(err);
+          const msg = (err && err.message) || '登录失败，请稍后重试';
+          if (errBox) errBox.textContent = msg;
+          const pwdInput = $('#login-password');
+          if (pwdInput) {
+            pwdInput.value = '';
+            pwdInput.focus();
+          }
+          toast(msg, 'error');
         }
       });
     }

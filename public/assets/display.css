@@ -579,3 +579,16 @@ body {
     font-size: 24px;
   }
 }
+
+.d-mark {
+  background: #ffffff;
+  padding: 3px;
+  box-shadow: 0 8px 22px rgba(0, 0, 0, 0.28);
+}
+.d-mark img {
+  width: 100%;
+  height: 100%;
+  display: block;
+  object-fit: contain;
+  border-radius: 8px;
+}

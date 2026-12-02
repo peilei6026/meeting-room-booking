@@ -250,21 +250,20 @@
       <div class="login-wrap">
         <aside class="login-hero">
           <div class="hero-brand">
-            <div class="brand-mark">
-              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M8 2v4M16 2v4M3 10h18"/><path d="M8 15h3"/></svg>
-            </div>
+            <div class="brand-mark"><img class="brand-logo" src="${BASE}/assets/logo.png?v=${mfVersion()}" alt="事事灵" /></div>
             <div class="brand-text">
-              <div class="brand-title">会议空间管理平台</div>
-              <div class="brand-sub">Meeting Space Platform</div>
+              <div class="brand-title">事事灵 · 工作台</div>
+              <div class="brand-sub">SHISHILING WORKSPACE</div>
             </div>
           </div>
           <div class="hero-copy">
-            <h1>让每一间会议室，<br>都准时可用。</h1>
-            <p>手机号登录，按 30 分钟时间槽预订；冲突自动候补，大屏实时展示，让会议安排清晰有序。</p>
+            <h1>一个工作台，<br>管好会议和手头的事。</h1>
+            <p>会议室按时段预订、任务按四象限排期；冲突自动候补，进度随时更新，大屏实时展示占用。</p>
             <div class="hero-points">
               <div class="hero-point"><span class="dot-mark">1</span><div>手机号即账号，角色由管理员统一分配</div></div>
-              <div class="hero-point"><span class="dot-mark">2</span><div>时间槽与单次时长可配置，冲突策略一键切换</div></div>
-              <div class="hero-point"><span class="dot-mark">3</span><div>公共展示页免登录，电视插上即可查看</div></div>
+              <div class="hero-point"><span class="dot-mark">2</span><div>会议室时间槽与冲突策略可配置</div></div>
+              <div class="hero-point"><span class="dot-mark">3</span><div>四象限任务带完成进度与截止日期</div></div>
+              <div class="hero-point"><span class="dot-mark">4</span><div>公共展示页免登录，电视插上即可查看</div></div>
             </div>
           </div>
           <div class="hero-foot">ASIA/SHANGHAI · 全量操作审计留痕</div>
@@ -421,12 +420,10 @@
         <header class="topbar">
           <div class="topbar-inner">
             <div class="brand">
-              <div class="brand-mark">
-                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M8 2v4M16 2v4M3 10h18"/><path d="M8 15h3"/></svg>
-              </div>
+              <div class="brand-mark"><img class="brand-logo" src="${BASE}/assets/logo.png?v=${mfVersion()}" alt="事事灵" /></div>
               <div class="brand-text">
-                <div class="brand-title">会议空间管理平台</div>
-                <div class="brand-sub">Meeting Space Platform</div>
+                <div class="brand-title">事事灵 · 工作台</div>
+                <div class="brand-sub">SHISHILING WORKSPACE</div>
               </div>
             </div>
             <nav class="nav" id="nav">
@@ -1168,7 +1165,7 @@
     return `
       <div class="page-head">
         <div>
-          <h1>会议空间管理平台</h1>
+          <h1>事事灵 · 工作台</h1>
           <p class="sub">${esc(dateLabel(data.date))} · 点击时间轴空白处快速预订</p>
         </div>
         <div class="head-actions">

@@ -1663,7 +1663,7 @@ table.data tbody tr:hover td {
   display: flex;
   flex-direction: column;
   min-height: 280px;
-  max-height: clamp(360px, calc(100vh - 400px), 760px);
+  max-height: clamp(360px, calc(100vh - 300px), 900px);
   background: var(--surface);
   border: 1px solid var(--line);
   border-radius: 16px;
@@ -2336,4 +2336,102 @@ textarea:focus {
   border-color: var(--primary);
   color: var(--primary);
   background: var(--primary-soft);
+}
+
+/* 四象限：多任务时的密度与可读性 */
+.qt-head {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+}
+.qt-head .qt-title {
+  flex: 1;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.qt-head .qt-due {
+  flex: none;
+  font-size: 10.5px;
+  padding: 0 6px;
+  line-height: 17px;
+}
+.qt-note {
+  margin-top: 2px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.qt-card {
+  padding: 9px 9px 9px 12px;
+  gap: 8px;
+}
+.qt-list {
+  gap: 7px;
+  padding: 10px;
+  scrollbar-width: thin;
+  scrollbar-color: #dbe2ec transparent;
+}
+.qt-list::-webkit-scrollbar {
+  width: 6px;
+}
+.qt-list::-webkit-scrollbar-thumb {
+  background: #dbe2ec;
+  border-radius: 3px;
+}
+.qt-list::-webkit-scrollbar-thumb:hover {
+  background: #c6d0dd;
+}
+.qt-list::-webkit-scrollbar-track {
+  background: transparent;
+}
+.qt-count {
+  min-width: 0;
+  display: inline-flex;
+  align-items: baseline;
+  gap: 2px;
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--muted);
+}
+.qt-count b {
+  font-size: 17px;
+  font-weight: 650;
+  color: var(--qt-color);
+  font-variant-numeric: tabular-nums;
+}
+.qt-sort-hint {
+  margin-left: -4px;
+  font-size: 11px;
+  color: var(--muted);
+}
+.qt-progress {
+  margin-top: 5px;
+  gap: 6px;
+}
+.qt-progress-track {
+  height: 3px;
+}
+.qt-progress-text {
+  font-size: 10.5px;
+}
+
+/* 品牌图标 */
+.brand-mark {
+  background: #fff;
+  padding: 3px;
+  box-shadow: 0 4px 10px rgba(16, 24, 40, 0.14);
+}
+.hero-brand .brand-mark {
+  background: #fff;
+  box-shadow: 0 10px 24px rgba(0, 0, 0, 0.22);
+  backdrop-filter: none;
+}
+.brand-logo {
+  width: 100%;
+  height: 100%;
+  display: block;
+  object-fit: contain;
+  border-radius: 8px;
 }

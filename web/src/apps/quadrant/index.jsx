@@ -40,6 +40,9 @@ function Card({ task, todayStart, onEdit, onToggle, onDelete, onDragStart }) {
   return (
     <article
       className={`qt-card${done ? ' is-done' : ''}`}
+      data-id={task.id}
+      data-progress={progress}
+      data-done={done ? '1' : '0'}
       draggable
       title="点击编辑任务"
       onDragStart={(e) => onDragStart(e, task)}
@@ -57,15 +60,15 @@ function Card({ task, todayStart, onEdit, onToggle, onDelete, onDragStart }) {
         }}
       />
       <div className="qt-main">
-        <div className="qt-title">{task.title}</div>
-        {task.note ? <div className="qt-note">{task.note}</div> : null}
-        {task.dueAt ? (
-          <div className="qt-meta">
-            <span className={`qt-due${overdue ? ' overdue' : ''}`}>
-              {overdue ? '已逾期' : '截止'} {fmtDay(task.dueAt)}
+        <div className="qt-head">
+          <div className="qt-title" title={task.title}>{task.title}</div>
+          {task.dueAt ? (
+            <span className={`qt-due${overdue ? ' overdue' : ''}`} title={`${overdue ? '已逾期' : '截止'} ${fmtDay(task.dueAt)}`}>
+              {overdue ? '逾期' : '截止'} {fmtDay(task.dueAt)}
             </span>
-          </div>
-        ) : null}
+          ) : null}
+        </div>
+        {task.note ? <div className="qt-note" title={task.note}>{task.note}</div> : null}
         {showBar ? (
           <div className="qt-progress">
             <span className="qt-progress-track">
@@ -241,6 +244,11 @@ function QuadrantPage() {
   const todayStart = dayStart(Date.now());
   const q = query.trim().toLowerCase();
   const visible = items.filter((item) => !q || `${item.title} ${item.note || ''}`.toLowerCase().includes(q));
+  // 列内按完成度从高到低，同进度按截止日期近的在前
+  const order = (a, b) =>
+    (Number(b.progress) || 0) - (Number(a.progress) || 0) ||
+    (a.dueAt ? Number(a.dueAt) : Number.MAX_SAFE_INTEGER) - (b.dueAt ? Number(b.dueAt) : Number.MAX_SAFE_INTEGER) ||
+    a.id - b.id;
   const pending = items.filter((i) => !i.done).length;
   const overdue = items.filter((i) => !i.done && i.dueAt && Number(i.dueAt) < todayStart).length;
   const dueToday = items.filter((i) => !i.done && i.dueAt && Number(i.dueAt) === todayStart).length;
@@ -350,6 +358,7 @@ function QuadrantPage() {
           value={query}
           onChange={(e) => setQuery(e.target.value)}
         />
+        <span className="qt-sort-hint">列内按完成度排序</span>
         <div className="qt-stats">
           <span>待办 <b>{pending}</b></span>
           <span className={overdue ? 'is-alert' : ''}>逾期 <b>{overdue}</b></span>
@@ -360,17 +369,20 @@ function QuadrantPage() {
 
       <div className="qt-board">
         {QUADRANTS.map((quad) => {
-          const todo = visible.filter((i) => i.quadrant === quad.id && !i.done);
-          const done = visible.filter((i) => i.quadrant === quad.id && i.done);
+          const todo = visible.filter((i) => i.quadrant === quad.id && !i.done).sort(order);
+          const done = visible.filter((i) => i.quadrant === quad.id && i.done).sort(order);
           return (
             <section className="qt-col" data-quadrant={quad.id} aria-label={quad.title} key={quad.id}>
               <header className="qt-col-head">
                 <span className="qt-mark" />
                 <div className="qt-col-name">
                   <div className="qt-col-title">{quad.title}</div>
-                  <div className="qt-col-hint">{quad.hint}</div>
+                  <div className="qt-col-hint">
+                    {quad.hint}
+                    {done.length ? ` · 已完成 ${done.length}` : ''}
+                  </div>
                 </div>
-                <span className="qt-count">{todo.length}</span>
+                <span className="qt-count"><b>{todo.length}</b> 项</span>
               </header>
               <div
                 className={`qt-list${dragOver === quad.id ? ' drop-target' : ''}`}

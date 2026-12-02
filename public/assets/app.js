@@ -252,8 +252,8 @@
           <div class="hero-brand">
             <div class="brand-mark"><img class="brand-logo" src="${BASE}/assets/logo.png?v=${mfVersion()}" alt="事事灵" /></div>
             <div class="brand-text">
-              <div class="brand-title">事事灵 · 工作台</div>
-              <div class="brand-sub">SHISHILING WORKSPACE</div>
+              <div class="brand-title">星河工作台</div>
+              <div class="brand-sub">XINGHE WORKSPACE</div>
             </div>
           </div>
           <div class="hero-copy">
@@ -422,8 +422,8 @@
             <div class="brand">
               <div class="brand-mark"><img class="brand-logo" src="${BASE}/assets/logo.png?v=${mfVersion()}" alt="事事灵" /></div>
               <div class="brand-text">
-                <div class="brand-title">事事灵 · 工作台</div>
-                <div class="brand-sub">SHISHILING WORKSPACE</div>
+                <div class="brand-title">星河工作台</div>
+                <div class="brand-sub">XINGHE WORKSPACE</div>
               </div>
             </div>
             <nav class="nav" id="nav">
@@ -1178,7 +1178,7 @@
     return `
       <div class="page-head">
         <div>
-          <h1>事事灵 · 工作台</h1>
+          <h1>星河工作台</h1>
           <p class="sub">${esc(dateLabel(data.date))} · 点击时间轴空白处快速预订</p>
         </div>
         <div class="head-actions">

@@ -2,7 +2,7 @@
   "name": "meeting-room-booking",
   "version": "1.0.0",
   "private": true,
-  "description": "事事灵 · 工作台（预订端 / 管理后台 / 公共展示页）",
+  "description": "星河工作台（预订端 / 管理后台 / 公共展示页）",
   "main": "server/index.js",
   "engines": {
     "node": ">=18.17"

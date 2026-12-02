@@ -390,7 +390,7 @@ function BookingPage() {
     <>
       <div className="page-head">
         <div>
-          <h1>事事灵 · 工作台</h1>
+          <h1>星河工作台</h1>
           <p className="sub">{dateLabel(grid.date)} · 点击时间轴空白处快速预订</p>
         </div>
         <div className="head-actions">

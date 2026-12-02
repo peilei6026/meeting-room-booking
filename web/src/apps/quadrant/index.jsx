@@ -44,9 +44,18 @@ function Card({ task, todayStart, onEdit, onToggle, onDelete, onDragStart }) {
       data-progress={progress}
       data-done={done ? '1' : '0'}
       draggable
+      role="button"
+      tabIndex={0}
+      aria-label={`任务：${task.title}，点击编辑`}
       title="点击编辑任务"
       onDragStart={(e) => onDragStart(e, task)}
       onClick={() => onEdit(task)}
+      onKeyDown={(e) => {
+        if (e.key === 'Enter' || e.key === ' ') {
+          e.preventDefault();
+          onEdit(task);
+        }
+      }}
     >
       <button
         className="qt-check"

@@ -659,9 +659,19 @@ function BookingPage() {
                           className={`block ${cls}${compact ? ' is-compact' : ''}`}
                           style={{ left: `${pct(s)}%`, width: `${widthPct}%` }}
                           title={`${r.title} · ${r.userName} · ${r.startTime}–${r.endTime}${r.status === 'waitlist' ? ` · 候补第 ${r.queuePosition} 位` : ''}`}
+                          role="button"
+                          tabIndex={0}
+                          aria-label={`${r.title}，${r.userName}，${r.startTime} 至 ${r.endTime}`}
                           onClick={(ev) => {
                             ev.stopPropagation();
                             openDetail(r.id);
+                          }}
+                          onKeyDown={(ev) => {
+                            if (ev.key === 'Enter' || ev.key === ' ') {
+                              ev.preventDefault();
+                              ev.stopPropagation();
+                              openDetail(r.id);
+                            }
                           }}
                         >
                           {compact ? (

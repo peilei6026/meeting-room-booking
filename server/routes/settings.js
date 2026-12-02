@@ -1,7 +1,7 @@
 'use strict';
 
 const express = require('express');
-const { db, getSettings, DEFAULT_SETTINGS } = require('../db');
+const { db, getSettings, DEFAULT_SETTINGS, THEME_MODES, PALETTES } = require('../db');
 const { requirePermission } = require('../permissions');
 const { getRules } = require('../reservations');
 const { badRequest } = require('../errors');
@@ -54,6 +54,12 @@ router.put('/', requirePermission('settings:update'), (req, res, next) => {
     const retention = Number(next.audit_retention_months);
     if (!Number.isInteger(retention) || retention < 1 || retention > 120) {
       throw badRequest('审计保留月数需为 1–120 的整数');
+    }
+    if (!THEME_MODES.includes(next.default_theme)) {
+      throw badRequest('默认主题只能为 auto / light / dark');
+    }
+    if (!PALETTES.includes(next.default_palette)) {
+      throw badRequest('默认配色不在可选范围内');
     }
 
     const changed = {};

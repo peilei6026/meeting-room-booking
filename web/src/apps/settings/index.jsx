@@ -2,9 +2,23 @@ import { createRoot } from 'react-dom/client';
 import { useEffect, useState } from 'react';
 import { api } from '../../lib/api.js';
 import { toast, Modal } from '../../lib/ui.jsx';
-import { can, fetchMe, fmtDateTime, fmtSize } from '../../lib/format.js';
+import { can, fmtDateTime, fmtSize } from '../../lib/format.js';
 
 const SLOT_OPTIONS = [15, 20, 30, 45, 60];
+
+const THEME_OPTIONS = [
+  ['auto', '跟随系统'],
+  ['light', '浅色'],
+  ['dark', '深色'],
+];
+
+const PALETTE_OPTIONS = [
+  ['blue', '星河蓝', '#2563eb'],
+  ['green', '松石绿', '#0f766e'],
+  ['purple', '紫晶', '#7c3aed'],
+  ['orange', '暖橙', '#ea580c'],
+  ['rose', '绯红', '#e11d48'],
+];
 
 function BackupTable({ info }) {
   if (!info) return <div className="empty" style={{ padding: '16px 0' }}>备份状态暂不可用</div>;
@@ -38,17 +52,39 @@ function SettingsPage() {
   const [err, setErr] = useState('');
   const [form, setForm] = useState(null);
   const [busy, setBusy] = useState(false);
+  const [defaults, setDefaults] = useState({ theme: 'auto', palette: 'blue' });
+  const [prefs, setPrefs] = useState({ theme: 'auto', palette: '' });
+  const [pwd, setPwd] = useState({ oldPassword: '', newPassword: '', confirmPassword: '' });
+  const [pwdErr, setPwdErr] = useState('');
+
+  function applyLocalTheme(theme, palette) {
+    const resolved = palette || defaults.palette;
+    const mq = window.matchMedia('(prefers-color-scheme: dark)');
+    const dark = theme === 'dark' || (theme === 'auto' && mq.matches);
+    document.documentElement.setAttribute('data-theme', dark ? 'dark' : 'light');
+    document.documentElement.setAttribute('data-palette', resolved);
+  }
 
   async function load() {
     try {
-      const [data, backupData] = await Promise.all([
+      const [data, backupData, meData] = await Promise.all([
         api('/settings'),
         api('/backup').catch(() => null),
+        api('/auth/me'),
       ]);
       savedSettings = data.settings;
       setSettings(data.settings);
       setBackup(backupData);
       setForm({ ...data.settings });
+      setMe(meData.user);
+      setDefaults({
+        theme: data.settings.default_theme || meData.defaultTheme || 'auto',
+        palette: data.settings.default_palette || meData.defaultPalette || 'blue',
+      });
+      setPrefs({
+        theme: meData.user.prefTheme || 'auto',
+        palette: meData.user.prefPalette || '',
+      });
       setErr('');
     } catch (e) {
       setErr(e.message);
@@ -56,7 +92,6 @@ function SettingsPage() {
   }
 
   useEffect(() => {
-    fetchMe().then(setMe);
     load();
   }, []);
 
@@ -91,6 +126,50 @@ function SettingsPage() {
       toast(e.message, 'error');
     } finally {
       setBusy(false);
+    }
+  }
+
+  async function savePrefs(e) {
+    e.preventDefault();
+    try {
+      const res = await api('/auth/prefs', { method: 'PUT', body: { theme: prefs.theme, palette: prefs.palette } });
+      setMe(res.user);
+      applyLocalTheme(prefs.theme, prefs.palette);
+      toast('外观偏好已保存', 'success');
+    } catch (e2) {
+      toast(e2.message, 'error');
+    }
+  }
+
+  async function saveDefaults(e) {
+    e.preventDefault();
+    try {
+      const res = await api('/settings', {
+        method: 'PUT',
+        body: {
+          ...form,
+          default_theme: defaults.theme,
+          default_palette: defaults.palette,
+        },
+      });
+      setSettings(res.settings);
+      setForm({ ...res.settings });
+      setDefaults({ theme: res.settings.default_theme, palette: res.settings.default_palette });
+      toast('系统默认外观已保存', 'success');
+    } catch (e2) {
+      toast(e2.message, 'error');
+    }
+  }
+
+  async function changePwd(e) {
+    e.preventDefault();
+    setPwdErr('');
+    try {
+      await api('/auth/password', { method: 'POST', body: pwd });
+      toast('密码已修改', 'success');
+      setPwd({ oldPassword: '', newPassword: '', confirmPassword: '' });
+    } catch (e2) {
+      setPwdErr(e2.message);
     }
   }
 
@@ -198,6 +277,148 @@ function SettingsPage() {
           <p style={{ marginTop: 16, fontSize: 12, opacity: 0.75, lineHeight: 1.7 }}>
             需要外部系统读取审计记录时，使用 X-Audit-Token 调用 /meeting/api/open/audit。
           </p>
+        </div>
+
+        <div className="card" style={{ gridColumn: '1 / -1' }}>
+          <div className="card-head"><div className="card-title">外观偏好</div></div>
+          <div className="card-body">
+            <form onSubmit={savePrefs}>
+              <div className="appearance-block">
+                <label className="field-label">主题模式</label>
+                <div className="seg-row" role="radiogroup" aria-label="主题模式">
+                  {THEME_OPTIONS.map(([value, label]) => (
+                    <label key={value} className={`seg ${prefs.theme === value ? 'active' : ''}`}>
+                      <input
+                        type="radio"
+                        name="pref-theme"
+                        value={value}
+                        checked={prefs.theme === value}
+                        onChange={() => setPrefs({ ...prefs, theme: value })}
+                      />
+                      {label}
+                    </label>
+                  ))}
+                </div>
+              </div>
+
+              <div className="appearance-block">
+                <label className="field-label">品牌配色</label>
+                <div className="swatch-row">
+                  <button
+                    type="button"
+                    className={`swatch ${prefs.palette === '' ? 'active' : ''}`}
+                    onClick={() => setPrefs({ ...prefs, palette: '' })}
+                  >
+                    <span className="swatch-dot swatch-default">默认</span>
+                    跟随系统
+                  </button>
+                  {PALETTE_OPTIONS.map(([value, label, color]) => (
+                    <button
+                      type="button"
+                      key={value}
+                      className={`swatch ${prefs.palette === value ? 'active' : ''}`}
+                      onClick={() => setPrefs({ ...prefs, palette: value })}
+                    >
+                      <span className="swatch-dot" style={{ background: color }} />
+                      {label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div className="modal-foot" style={{ paddingLeft: 0, paddingRight: 0 }}>
+                <button type="submit" className="btn btn-primary">保存我的外观</button>
+              </div>
+            </form>
+
+            {!readonly && (
+              <>
+                <div className="appearance-divider" />
+                <form onSubmit={saveDefaults}>
+                  <div className="appearance-block">
+                    <label className="field-label">系统默认主题（新成员与未自定义时生效）</label>
+                    <div className="seg-row" role="radiogroup" aria-label="系统默认主题">
+                      {THEME_OPTIONS.map(([value, label]) => (
+                        <label key={value} className={`seg ${defaults.theme === value ? 'active' : ''}`}>
+                          <input
+                            type="radio"
+                            name="default-theme"
+                            value={value}
+                            checked={defaults.theme === value}
+                            onChange={() => setDefaults({ ...defaults, theme: value })}
+                          />
+                          {label}
+                        </label>
+                      ))}
+                    </div>
+                  </div>
+                  <div className="appearance-block">
+                    <label className="field-label">系统默认配色</label>
+                    <div className="swatch-row">
+                      {PALETTE_OPTIONS.map(([value, label, color]) => (
+                        <button
+                          type="button"
+                          key={value}
+                          className={`swatch ${defaults.palette === value ? 'active' : ''}`}
+                          onClick={() => setDefaults({ ...defaults, palette: value })}
+                        >
+                          <span className="swatch-dot" style={{ background: color }} />
+                          {label}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                  <div className="modal-foot" style={{ paddingLeft: 0, paddingRight: 0 }}>
+                    <button type="submit" className="btn btn-primary">保存系统默认</button>
+                  </div>
+                </form>
+              </>
+            )}
+          </div>
+        </div>
+
+        <div className="card" style={{ gridColumn: '1 / -1' }}>
+          <div className="card-head"><div className="card-title">修改密码</div></div>
+          <form onSubmit={changePwd}>
+            <div className="card-body">
+              <div className="form-grid cols-3">
+                <div className="field">
+                  <label>当前密码</label>
+                  <input
+                    className="input"
+                    type="password"
+                    autoComplete="current-password"
+                    value={pwd.oldPassword}
+                    onChange={(e) => setPwd({ ...pwd, oldPassword: e.target.value })}
+                  />
+                </div>
+                <div className="field">
+                  <label>新密码（6–64 位）</label>
+                  <input
+                    className="input"
+                    type="password"
+                    autoComplete="new-password"
+                    value={pwd.newPassword}
+                    onChange={(e) => setPwd({ ...pwd, newPassword: e.target.value })}
+                  />
+                </div>
+                <div className="field">
+                  <label>确认新密码</label>
+                  <input
+                    className="input"
+                    type="password"
+                    autoComplete="new-password"
+                    value={pwd.confirmPassword}
+                    onChange={(e) => setPwd({ ...pwd, confirmPassword: e.target.value })}
+                  />
+                </div>
+              </div>
+              <div className="form-error" style={{ marginTop: 10 }}>{pwdErr}</div>
+            </div>
+            <div className="modal-foot" style={{ borderRadius: '0 0 14px 14px' }}>
+              <button type="submit" className="btn btn-primary">更新密码</button>
+            </div>
+          </form>
         </div>
 
         <div className="card" style={{ gridColumn: '1 / -1' }}>

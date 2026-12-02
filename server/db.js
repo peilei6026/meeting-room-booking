@@ -165,12 +165,27 @@ CREATE TABLE IF NOT EXISTS meeting_templates (
   updated_at INTEGER NOT NULL
 );
 CREATE INDEX IF NOT EXISTS idx_template_user ON meeting_templates(user_id, weekday);
+
+CREATE TABLE IF NOT EXISTS day_tasks (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  task_date TEXT NOT NULL,
+  title TEXT NOT NULL,
+  note TEXT NOT NULL DEFAULT '',
+  done INTEGER NOT NULL DEFAULT 0,
+  sort_order REAL NOT NULL DEFAULT 0,
+  created_at INTEGER NOT NULL,
+  updated_at INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_day_tasks_user_date ON day_tasks(user_id, task_date, sort_order);
 `);
 
 // 兼容历史库：补上手机号 / 密码列（老库只有 open_id）
 const userColumns = db.prepare('PRAGMA table_info(users)').all().map((c) => c.name);
 if (!userColumns.includes('phone')) db.exec('ALTER TABLE users ADD COLUMN phone TEXT');
 if (!userColumns.includes('password_hash')) db.exec('ALTER TABLE users ADD COLUMN password_hash TEXT');
+if (!userColumns.includes('pref_theme')) db.exec("ALTER TABLE users ADD COLUMN pref_theme TEXT NOT NULL DEFAULT 'auto'");
+if (!userColumns.includes('pref_palette')) db.exec("ALTER TABLE users ADD COLUMN pref_palette TEXT NOT NULL DEFAULT ''");
 db.exec('CREATE UNIQUE INDEX IF NOT EXISTS idx_users_phone ON users(phone) WHERE phone IS NOT NULL');
 
 // 兼容历史库：四象限任务补上进度列
@@ -187,7 +202,12 @@ const DEFAULT_SETTINGS = {
   work_end: '20:00',
   audit_retention_months: '12',
   display_title_mode: 'full',
+  default_theme: 'auto',
+  default_palette: 'blue',
 };
+
+const THEME_MODES = ['auto', 'light', 'dark'];
+const PALETTES = ['blue', 'green', 'purple', 'orange', 'rose'];
 
 const BUILTIN_ROLES = [
   {
@@ -384,4 +404,4 @@ seedDevData();
 seedDefaultRooms();
 ensureInitialAdmin();
 
-module.exports = { db, dbFile, getSetting, setSetting, getSettings, DEFAULT_SETTINGS, BUILTIN_ROLES };
+module.exports = { db, dbFile, getSetting, setSetting, getSettings, DEFAULT_SETTINGS, BUILTIN_ROLES, THEME_MODES, PALETTES };

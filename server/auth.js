@@ -65,6 +65,8 @@ function describeUser(user) {
     permissions: Array.from(user.permissions || []),
     createdAt: user.created_at,
     lastLoginAt: user.last_login_at,
+    prefTheme: user.pref_theme || 'auto',
+    prefPalette: user.pref_palette || '',
   };
 }
 

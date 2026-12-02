@@ -195,6 +195,33 @@
     });
   }
 
+  // ---------- 主题（明暗 + 配色） ----------
+  function currentThemePref() {
+    const me = state.me || {};
+    const u = me.user || {};
+    return {
+      theme: u.prefTheme || me.defaultTheme || 'auto',
+      palette: u.prefPalette || me.defaultPalette || 'blue',
+    };
+  }
+
+  function applyTheme() {
+    const { theme, palette } = currentThemePref();
+    const mq = window.matchMedia('(prefers-color-scheme: dark)');
+    const dark = theme === 'dark' || (theme === 'auto' && mq.matches);
+    document.documentElement.setAttribute('data-theme', dark ? 'dark' : 'light');
+    document.documentElement.setAttribute('data-palette', palette);
+  }
+
+  function watchSystemTheme() {
+    const mq = window.matchMedia('(prefers-color-scheme: dark)');
+    const onChange = () => {
+      if (currentThemePref().theme === 'auto') applyTheme();
+    };
+    if (mq.addEventListener) mq.addEventListener('change', onChange);
+    else if (mq.addListener) mq.addListener(onChange);
+  }
+
   // ---------- 启动 ----------
   async function boot() {
     try {
@@ -207,6 +234,8 @@
         : Promise.resolve(null);
       const me = await api('/auth/me');
       state.me = me;
+      applyTheme();
+      watchSystemTheme();
       if (!me.user) {
         gridPromise.then(() => {});
         return renderLogin();
@@ -402,46 +431,72 @@
   }
 
   // ---------- 主框架 ----------
-  function navItems() {
-    const items = [{ key: 'today', label: '今天' }, { key: 'book', label: '预订' }, { key: 'quadrant', label: '四象限' }];
-    if (can('room:read') || can('room:create') || can('room:update')) items.push({ key: 'rooms', label: '会议室' });
-    if (can('user:read')) items.push({ key: 'users', label: '用户' });
-    if (can('role:read')) items.push({ key: 'roles', label: '角色' });
-    if (can('audit:read')) items.push({ key: 'audit', label: '审计' });
-    if (can('settings:read')) items.push({ key: 'settings', label: '系统配置' });
-    return items;
+  function navGroups() {
+    const groups = [
+      {
+        label: '工作台',
+        items: [
+          { key: 'today', label: '今天' },
+          { key: 'book', label: '预订' },
+          { key: 'quadrant', label: '四象限' },
+          { key: 'calendar', label: '日历' },
+        ],
+      },
+      {
+        label: '资源管理',
+        items: [],
+      },
+      {
+        label: '系统',
+        items: [],
+      },
+    ];
+    const resource = groups[1].items;
+    if (can('room:read') || can('room:create') || can('room:update')) resource.push({ key: 'rooms', label: '会议室' });
+    if (can('user:read')) resource.push({ key: 'users', label: '用户' });
+    if (can('role:read')) resource.push({ key: 'roles', label: '角色' });
+    if (can('audit:read')) resource.push({ key: 'audit', label: '审计' });
+    const sys = groups[2].items;
+    if (can('settings:read')) sys.push({ key: 'settings', label: '系统配置' });
+    return groups.filter((g) => g.items.length > 0);
+  }
+
+  function allNavKeys() {
+    return navGroups().flatMap((g) => g.items.map((i) => i.key));
   }
 
   function renderShell() {
     const user = state.me.user;
-    const items = navItems();
+    const groups = navGroups();
     $('#app').innerHTML = `
       <div class="app-shell">
-        <header class="topbar">
-          <div class="topbar-inner">
-            <div class="brand">
-              <div class="brand-mark"><img class="brand-logo" src="${BASE}/assets/logo.png?v=${mfVersion()}" alt="事事灵" /></div>
-              <div class="brand-text">
-                <div class="brand-title">星河工作台</div>
-                <div class="brand-sub">XINGHE WORKSPACE</div>
-              </div>
-            </div>
-            <nav class="nav" id="nav">
-              ${items.map((item) => `<a href="#/${item.key}" data-route="${item.key}">${item.label}</a>`).join('')}
-            </nav>
-            <div class="topbar-right">
-              <a class="ghost-link" href="${BASE}/display" target="_blank" rel="noopener">展示页 ↗</a>
-              <div class="user-chip">
-                <div class="avatar">${esc((user.name || '?').slice(0, 1))}</div>
-                <div class="user-text">
-                  <strong>${esc(user.name)}</strong>
-                  <span>${esc(user.roleName || '未分配角色')}</span>
-                </div>
-              </div>
-              <button class="btn btn-ghost btn-sm" id="logout-btn">退出</button>
+        <aside class="sidebar">
+          <div class="sidebar-brand">
+            <div class="brand-mark"><img class="brand-logo" src="${BASE}/assets/logo.png?v=${mfVersion()}" alt="事事灵" /></div>
+            <div>
+              <div class="brand-title">星河工作台</div>
+              <div class="brand-sub">XINGHE WORKSPACE</div>
             </div>
           </div>
-        </header>
+          <nav class="side-nav" id="nav">
+            ${groups.map((g) => `
+              <div class="nav-group">
+                <div class="nav-group-label">${g.label}</div>
+                ${g.items.map((item) => `<a href="#/${item.key}" data-route="${item.key}"><span class="nav-label">${item.label}</span></a>`).join('')}
+              </div>`).join('')}
+          </nav>
+          <div class="sidebar-foot">
+            <a class="ghost-link" href="${BASE}/display" target="_blank" rel="noopener">展示页 ↗</a>
+            <div class="user-chip">
+              <div class="avatar">${esc((user.name || '?').slice(0, 1))}</div>
+              <div class="user-text">
+                <strong>${esc(user.name)}</strong>
+                <span>${esc(user.roleName || '未分配角色')}</span>
+              </div>
+            </div>
+            <button class="btn btn-ghost btn-sm" id="logout-btn">退出</button>
+          </div>
+        </aside>
         <main class="page" id="view"></main>
       </div>`;
     $('#logout-btn').addEventListener('click', logout);
@@ -462,6 +517,7 @@
     roles: { file: 'roles.js', global: 'MFROLES' },
     audit: { file: 'audit.js', global: 'MFAUDIT' },
     settings: { file: 'settings.js', global: 'MFSETTINGS' },
+    calendar: { file: 'calendar.js', global: 'MFCALENDAR' },
   };
   const mfState = { name: null, app: null, token: 0 };
   const mfLoads = {};
@@ -531,8 +587,7 @@
   }
 
   function renderRoute() {
-    const items = navItems();
-    const allowed = items.map((i) => i.key);
+    const allowed = allNavKeys();
     let route = currentRoute();
     if (!allowed.includes(route)) {
       route = 'today';

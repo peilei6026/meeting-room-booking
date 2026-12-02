@@ -176,6 +176,7 @@ body {
   position: relative;
   display: flex;
   flex-direction: column;
+  justify-content: space-between;
   gap: clamp(9px, 0.8vw, 12px);
   padding: clamp(14px, 1.1vw, 17px) clamp(14px, 1.1vw, 17px) clamp(12px, 0.9vw, 15px);
   border-radius: 20px;
@@ -413,10 +414,19 @@ body {
 }
 
 .d-agenda-title {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
   font-size: clamp(9px, 0.7vw, 10.5px);
   letter-spacing: 0.16em;
   color: rgba(148, 163, 184, 0.68);
   margin-bottom: 7px;
+  padding-right: 2px;
+}
+
+.d-agenda-count {
+  color: rgba(148, 163, 184, 0.5);
+  letter-spacing: 0.04em;
 }
 
 .d-agenda-item {

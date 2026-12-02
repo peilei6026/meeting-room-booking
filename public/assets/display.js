@@ -125,9 +125,9 @@
         </div>`;
     }
 
-    const agenda = (room.reservations || [])
-      .filter((r) => r.status === 'confirmed' && r.endAt > Date.now())
-      .slice(0, 2);
+    const agendaAll = (room.reservations || [])
+      .filter((r) => r.status === 'confirmed' && r.endAt > Date.now());
+    const agenda = agendaAll.slice(0, 3);
 
     const nextRow = room.next
       ? `<div class="d-next-row">
@@ -149,7 +149,7 @@
         ${nowBlock}
         ${nextRow}
         <div class="d-agenda">
-          <div class="d-agenda-title">今日安排</div>
+          <div class="d-agenda-title"><span>今日安排</span>${agendaAll.length ? `<span class="d-agenda-count">共 ${agendaAll.length} 场</span>` : ''}</div>
           ${agenda.length
             ? agenda.map((r) => `
               <div class="d-agenda-item ${r.id === currentId ? 'on' : ''}">

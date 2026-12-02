@@ -2127,3 +2127,136 @@ table.data tbody tr:hover td {
   .qt-search { width: 100%; }
   .qt-stats { margin-left: 0; flex-wrap: wrap; row-gap: 6px; }
 }
+
+/* ============ 视觉统一：配色与层次 ============ */
+/* 中性色重新分层：底色更冷、卡片纯白、边框更淡，减少灰绿混色 */
+:root {
+  --bg: #f4f6f9;
+  --surface: #ffffff;
+  --ink: #101828;
+  --ink-2: #475467;
+  --muted: #6b7788;
+  --line: #e4e9f0;
+  --line-soft: #f1f4f8;
+  --primary: #0f766e;
+  --primary-strong: #0a5c56;
+  --primary-soft: #e6f6f3;
+  --accent: #f0a020;
+  --danger: #d92d20;
+  --danger-soft: #fef3f1;
+  --shadow-sm: 0 1px 2px rgba(16, 24, 40, 0.04), 0 1px 3px rgba(16, 24, 40, 0.05);
+  --shadow-md: 0 16px 40px rgba(16, 24, 40, 0.1);
+}
+
+body {
+  background: linear-gradient(180deg, #f8fafc 0%, var(--bg) 280px) no-repeat;
+  background-color: var(--bg);
+}
+
+/* 顶栏：靠一层极淡的投影与页面区分，而不是靠加粗边框 */
+.topbar {
+  background: rgba(255, 255, 255, 0.9);
+  border-bottom: 1px solid var(--line);
+  box-shadow: 0 1px 2px rgba(16, 24, 40, 0.03);
+}
+
+/* 按钮：主按钮用竖向渐变，hover 才抬头；次按钮描边跟随新灰阶 */
+.btn {
+  border-color: var(--line);
+  background: #ffffff;
+}
+
+.btn:hover {
+  background: #f8fafc;
+  border-color: #d5dce6;
+  box-shadow: 0 2px 6px rgba(16, 24, 40, 0.05);
+}
+
+.btn-primary {
+  background: linear-gradient(180deg, #12877d 0%, #0b6a63 100%);
+  border-color: #0b6a63;
+  box-shadow: 0 6px 16px rgba(15, 118, 110, 0.22);
+}
+
+.btn-primary:hover {
+  background: linear-gradient(180deg, #0f766e 0%, #095852 100%);
+  box-shadow: 0 8px 18px rgba(15, 118, 110, 0.26);
+}
+
+.btn-ghost {
+  background: transparent;
+  border-color: transparent;
+  box-shadow: none;
+}
+
+.btn-ghost:hover {
+  background: #f2f5f8;
+  border-color: transparent;
+  box-shadow: none;
+}
+
+/* 卡片：双层浅影，避免白卡片贴在浅底上发灰 */
+.card {
+  border-color: var(--line);
+  box-shadow: var(--shadow-sm);
+}
+
+/* 表格：表头轻灰底，隔行 hover 带一点品牌色的绿调 */
+table.data th {
+  background: #fafbfc;
+  color: #6b7788;
+  border-bottom-color: var(--line);
+}
+
+table.data tbody tr:hover td {
+  background: #f8fbfa;
+}
+
+/* 徽标：统一降饱和，避免绿/蓝/黄/红各自抢眼 */
+.badge-green { background: #e8f6ee; color: #0f7b3a; }
+.badge-gray  { background: #f2f5f8; color: #667085; }
+.badge-amber { background: #fef4e2; color: #9a5b09; }
+.badge-red   { background: #fdeceb; color: #b42318; }
+.badge-teal  { background: #e6f6f3; color: #0b6a63; }
+.badge-blue  { background: #eaf1fd; color: #1b4bd0; }
+
+/* 输入类控件：统一聚焦环 */
+input:focus,
+select:focus,
+textarea:focus {
+  border-color: #0f766e;
+}
+
+/* 四象限：四色统一到同一饱和度区间，副色只做底色不做大面积色块 */
+.qt-col[data-quadrant="1"] { --qt-color: #d92d20; --qt-tint: #fdf1ef; }
+.qt-col[data-quadrant="2"] { --qt-color: #0b6a63; --qt-tint: #ecf8f4; }
+.qt-col[data-quadrant="3"] { --qt-color: #b45309; --qt-tint: #fff6e8; }
+.qt-col[data-quadrant="4"] { --qt-color: #7b8794; --qt-tint: #f2f5f9; }
+
+.qt-hero {
+  background: linear-gradient(120deg, #0e746c 0%, #0b5f59 55%, #0a4d48 100%);
+  box-shadow: 0 14px 34px rgba(11, 95, 89, 0.2);
+}
+
+.qt-hero-form button {
+  color: #0b6a63;
+}
+
+.qt-hero-form input::placeholder {
+  color: #8c98a8;
+}
+
+/* 四象限统计：数字回到主文字色，只让逾期用红 */
+.qt-stats b {
+  color: var(--ink);
+}
+
+.qt-stats .is-alert b {
+  color: var(--danger);
+}
+
+/* 已完成抽屉：与列内白卡片拉开一层，不靠边框 */
+.qt-done-list {
+  background: #f7f9fb;
+  border-color: var(--line);
+}

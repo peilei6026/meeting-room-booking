@@ -13,8 +13,14 @@
   --danger: #dc2626;
   --danger-soft: #fee2e2;
   --radius: 12px;
-  --shadow-sm: 0 1px 2px rgba(16, 24, 40, 0.04), 0 1px 3px rgba(16, 24, 40, 0.03);
-  --shadow-md: 0 6px 16px -6px rgba(16, 24, 40, 0.12), 0 2px 6px -2px rgba(16, 24, 40, 0.06);
+  /* 高度体系：每档两层阴影——外层柔和（直射光投影），内层锐利（环境光接触阴影）；越高，内层越轻 */
+  --e1: 0 1px 2px rgba(16, 24, 40, 0.06), 0 1px 1px rgba(16, 24, 40, 0.04);
+  --e2: 0 2px 3px rgba(16, 24, 40, 0.05), 0 5px 10px -3px rgba(16, 24, 40, 0.07);
+  --e3: 0 4px 6px rgba(16, 24, 40, 0.05), 0 10px 24px -6px rgba(16, 24, 40, 0.09);
+  --e4: 0 8px 12px -2px rgba(16, 24, 40, 0.05), 0 18px 38px -10px rgba(16, 24, 40, 0.11);
+  --e5: 0 12px 20px -4px rgba(16, 24, 40, 0.06), 0 32px 64px -16px rgba(16, 24, 40, 0.16);
+  --shadow-sm: var(--e1);
+  --shadow-md: var(--e3);
   --font: -apple-system, BlinkMacSystemFont, "PingFang SC", "Segoe UI", Roboto,
     "Helvetica Neue", Arial, "Microsoft YaHei", sans-serif;
 }
@@ -80,7 +86,8 @@ p {
   z-index: 30;
   background: rgba(255, 255, 255, 0.92);
   backdrop-filter: blur(12px);
-  border-bottom: 1px solid var(--line);
+  border-bottom: 1px solid rgba(16, 24, 40, 0.06);
+  box-shadow: var(--e1);
 }
 
 .topbar-inner {
@@ -259,27 +266,42 @@ h1 {
   cursor: pointer;
   background: #fff;
   color: var(--ink-2);
+  box-shadow: inset 0 1px 0 #ffffff, 0 1px 2px rgba(16, 24, 40, 0.04);
   transition: background 0.15s, border-color 0.15s, box-shadow 0.15s, transform 0.05s;
   white-space: nowrap;
 }
 
 .btn:hover {
-  background: #f8fafc;
+  background: #f9fafb;
+  border-color: #d0d5dd;
+  box-shadow: inset 0 1px 0 #ffffff, var(--e2);
 }
 
 .btn:active {
-  transform: translateY(1px);
+  transform: none;
+  background: #f2f4f7;
+  box-shadow: inset 0 1px 2px rgba(16, 24, 40, 0.08);
 }
 
 .btn-primary {
   background: var(--primary);
   color: #fff;
   border-color: var(--primary);
-  box-shadow: 0 4px 10px rgba(15, 118, 110, 0.18);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.16), 0 1px 2px rgba(16, 24, 40, 0.08),
+    0 4px 10px -4px rgba(15, 118, 110, 0.35);
 }
 
 .btn-primary:hover {
   background: var(--primary-strong);
+  border-color: var(--primary-strong);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.16), var(--e2),
+    0 8px 18px -6px rgba(15, 118, 110, 0.4);
+}
+
+.btn-primary:active {
+  background: var(--primary-strong);
+  transform: none;
+  box-shadow: inset 0 2px 4px rgba(0, 0, 0, 0.18);
 }
 
 .btn-danger {
@@ -318,9 +340,9 @@ h1 {
 /* ---------- 卡片 / 表单 ---------- */
 .card {
   background: var(--surface);
-  border: 1px solid var(--line);
+  border: 1px solid rgba(16, 24, 40, 0.07);
   border-radius: var(--radius);
-  box-shadow: var(--shadow-sm);
+  box-shadow: var(--e1);
 }
 
 .card-head {
@@ -362,16 +384,18 @@ h1 {
 
 .input {
   width: 100%;
-  border: 1px solid var(--line);
+  border: 1px solid rgba(16, 24, 40, 0.1);
   border-radius: 9px;
   padding: 9px 11px;
-  background: #fff;
+  background-color: #fbfcfd;
+  box-shadow: inset 0 1px 2px rgba(16, 24, 40, 0.05), inset 0 -1px 0 rgba(255, 255, 255, 0.9);
   outline: none;
-  transition: border-color 0.15s, box-shadow 0.15s;
+  transition: border-color 0.15s, box-shadow 0.15s, background-color 0.15s;
   font-size: 13.5px;
 }
 
 .input:focus {
+  background-color: #ffffff;
   border-color: #5eead4;
   box-shadow: 0 0 0 3px rgba(15, 118, 110, 0.12);
 }
@@ -479,7 +503,8 @@ select.input {
 
 .chip {
   border: 1px dashed var(--line);
-  background: #fff;
+  background: #fbfcfd;
+  box-shadow: inset 0 1px 2px rgba(16, 24, 40, 0.04);
   border-radius: 999px;
   padding: 3px 10px;
   font-size: 12px;
@@ -785,12 +810,16 @@ table.data tbody tr:hover td {
 .block.confirmed {
   background: linear-gradient(180deg, #14b8a6, #0f9d94);
   color: #fff;
-  box-shadow: 0 2px 6px rgba(13, 148, 136, 0.25);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.18), 0 1px 2px rgba(13, 148, 136, 0.28);
 }
 
 .block.confirmed.own {
   background: linear-gradient(180deg, #0f766e, #115e59);
-  box-shadow: 0 3px 9px rgba(15, 118, 110, 0.35);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.16), 0 2px 6px rgba(15, 118, 110, 0.32);
+}
+
+.block:hover {
+  z-index: 3;
 }
 
 .block.waitlist {
@@ -885,6 +914,12 @@ table.data tbody tr:hover td {
   display: flex;
   flex-direction: column;
   gap: 10px;
+  transition: box-shadow 0.16s ease, border-color 0.16s ease;
+}
+
+.role-card:hover {
+  border-color: #d3dbe6;
+  box-shadow: var(--e2);
 }
 
 .role-card .role-top {
@@ -1333,7 +1368,7 @@ table.data tbody tr:hover td {
   max-height: 90vh;
   display: flex;
   flex-direction: column;
-  box-shadow: 0 30px 60px rgba(15, 23, 42, 0.25);
+  box-shadow: var(--e5);
   animation: pop 0.16s ease;
   overflow: hidden;
 }
@@ -1455,7 +1490,7 @@ table.data tbody tr:hover td {
   border-radius: 10px;
   font-size: 13px;
   line-height: 1.5;
-  box-shadow: var(--shadow-md);
+  box-shadow: var(--e4);
   animation: toastIn 0.18s ease;
 }
 
@@ -1575,11 +1610,11 @@ table.data tbody tr:hover td {
   align-items: center;
   gap: 20px;
   flex-wrap: wrap;
-  padding: 18px 22px;
-  margin-bottom: 20px;
+  padding: 18px 22px 30px;
+  margin-bottom: 0;
   border-radius: 18px;
   background: linear-gradient(120deg, #0f766e 0%, #115e59 58%, #134e4a 100%);
-  box-shadow: 0 14px 34px rgba(15, 118, 110, 0.22);
+  box-shadow: 0 10px 24px -10px rgba(15, 118, 110, 0.38);
 }
 
 .qt-hero-copy {
@@ -1664,6 +1699,10 @@ table.data tbody tr:hover td {
   grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 16px;
   align-items: stretch;
+  /* 四列卡片上移压住 hero 下沿，跨两种背景交界，形成层次 */
+  margin-top: -16px;
+  position: relative;
+  z-index: 1;
 }
 
 .qt-col {
@@ -1674,10 +1713,10 @@ table.data tbody tr:hover td {
   min-height: 280px;
   max-height: clamp(360px, calc(100vh - 300px), 900px);
   background: var(--surface);
-  border: 1px solid var(--line);
+  border: 1px solid rgba(16, 24, 40, 0.07);
   border-radius: 16px;
   overflow: hidden;
-  box-shadow: 0 1px 2px rgba(16, 24, 40, 0.05);
+  box-shadow: var(--e2);
 }
 
 .qt-col[data-quadrant="1"] { --qt-color: #dc2626; --qt-tint: #fff5f4; }
@@ -1757,9 +1796,9 @@ table.data tbody tr:hover td {
   gap: 9px;
   padding: 10px 10px 10px 13px;
   background: #ffffff;
-  border: 1px solid var(--line);
+  border: 1px solid rgba(16, 24, 40, 0.08);
   border-radius: 11px;
-  box-shadow: 0 1px 2px rgba(16, 24, 40, 0.04);
+  box-shadow: var(--e1);
   cursor: grab;
   transition: transform 0.12s ease, box-shadow 0.15s ease, border-color 0.15s ease;
 }
@@ -1778,13 +1817,15 @@ table.data tbody tr:hover td {
 
 .qt-card:hover {
   border-color: #d3dbe6;
-  box-shadow: 0 8px 20px rgba(16, 24, 40, 0.08);
+  box-shadow: var(--e3);
   transform: translateY(-1px);
 }
 
 .qt-card.dragging {
-  opacity: 0.45;
-  transform: none;
+  opacity: 0.9;
+  transform: scale(1.015);
+  box-shadow: var(--e4);
+  cursor: grabbing;
 }
 
 .qt-card.is-done {
@@ -1806,6 +1847,7 @@ table.data tbody tr:hover td {
   border: 1.5px solid #cbd5e1;
   border-radius: 50%;
   background: #ffffff;
+  box-shadow: inset 0 1px 2px rgba(16, 24, 40, 0.08);
   cursor: pointer;
   transition: border-color 0.15s ease, background 0.15s ease;
 }

@@ -125,7 +125,7 @@ function AuditPage() {
               <label>结束日期</label>
               <input className="input" type="date" value={draft.to} onChange={field('to')} />
             </div>
-            <div className="field">
+            <div className="field grow">
               <label>操作人</label>
               <input className="input" placeholder="姓名或 open_id" value={draft.actor} onChange={field('actor')} />
             </div>
@@ -144,11 +144,11 @@ function AuditPage() {
                 <option value="fail">失败</option>
               </select>
             </div>
-            <div className="field">
+            <div className="field grow">
               <label>操作对象</label>
               <input className="input" placeholder="对象名称或 ID" value={draft.target} onChange={field('target')} />
             </div>
-            <div className="field" style={{ display: 'flex', flexDirection: 'row', gap: 8, alignItems: 'flex-end' }}>
+            <div className="field actions">
               <button className="btn btn-primary" type="button" onClick={apply}>查询</button>
               <button className="btn" type="button" onClick={reset}>重置</button>
             </div>
@@ -162,12 +162,12 @@ function AuditPage() {
             <thead>
               <tr>
                 <th style={{ width: 150 }}>时间</th>
-                <th style={{ width: 170 }}>操作人</th>
-                <th style={{ width: 130 }}>模块 / 动作</th>
+                <th style={{ width: 150 }}>操作人</th>
+                <th style={{ width: 150 }}>模块 / 动作</th>
                 <th>操作对象</th>
-                <th style={{ width: 110 }}>结果</th>
-                <th style={{ width: 120 }}>来源 / IP</th>
-                <th style={{ width: 76 }}>详情</th>
+                <th style={{ width: 96 }}>结果</th>
+                <th style={{ width: 130 }}>来源 / IP</th>
+                <th className="actions" style={{ width: 76 }}>详情</th>
               </tr>
             </thead>
             <tbody>
@@ -175,29 +175,39 @@ function AuditPage() {
                 <tr key={row.id}>
                   <td className="cell-sub" style={{ whiteSpace: 'nowrap' }}>{row.atText}</td>
                   <td>
-                    <div className="cell-title" style={{ fontSize: 12.5 }}>{row.actorName || '—'}</div>
-                    <div className="cell-sub">{row.actorOpenId || ''}{row.actorRole ? ` · ${row.actorRole}` : ''}</div>
+                    <div className="cell-line">
+                      <span className="cell-title" style={{ fontSize: 12.5 }}>{row.actorName || '—'}</span>
+                      {row.actorRole ? <span className="cell-sub">· {row.actorRole}</span> : null}
+                    </div>
                   </td>
                   <td>
-                    <div>{MODULE_LABELS[row.module] || row.module}</div>
-                    <div className="cell-sub">{ACTION_LABELS[row.action] || row.action}</div>
+                    <div className="cell-line">
+                      <span>{MODULE_LABELS[row.module] || row.module}</span>
+                      <span className="cell-sub">· {ACTION_LABELS[row.action] || row.action}</span>
+                    </div>
                   </td>
                   <td>
-                    <div className="cell-title" style={{ fontSize: 12.5 }}>{row.targetLabel || '—'}</div>
-                    <div className="cell-sub">{row.targetType || ''}{row.targetId ? ` #${row.targetId}` : ''}</div>
+                    <div className="cell-line">
+                      <span className="cell-title" style={{ fontSize: 12.5 }}>{row.targetLabel || '—'}</span>
+                      {(row.targetType || row.targetId) ? (
+                        <span className="cell-sub">{row.targetType || ''}{row.targetId ? ` #${row.targetId}` : ''}</span>
+                      ) : null}
+                    </div>
                   </td>
                   <td>
                     {row.result === 'success'
                       ? <span className="badge badge-green">成功</span>
                       : (
-                        <>
+                        <span className="cell-line">
                           <span className="badge badge-red">失败</span>
-                          <div className="cell-sub">{row.error || ''}</div>
-                        </>
+                          {row.error ? <span className="cell-sub">{row.error}</span> : null}
+                        </span>
                       )}
                   </td>
-                  <td className="cell-sub">{row.source}<br />{row.ip}</td>
-                  <td><button className="btn btn-sm" type="button" onClick={() => setDetail(row)}>详情</button></td>
+                  <td className="cell-sub">
+                    <span className="cell-line">{row.source} · {row.ip}</span>
+                  </td>
+                  <td className="actions"><button className="btn btn-sm" type="button" onClick={() => setDetail(row)}>详情</button></td>
                 </tr>
               )) : (
                 <tr><td colSpan={7}>

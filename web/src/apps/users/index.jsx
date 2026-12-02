@@ -202,7 +202,7 @@ function UsersPage() {
         </div>
         <div className="card-body">
           <div className="filter-bar">
-            <div className="field">
+            <div className="field grow">
               <label>搜索</label>
               <input className="input" placeholder="姓名 / 手机号 / 部门" value={keyword} onChange={(e) => setKeyword(e.target.value)} />
             </div>
@@ -223,7 +223,7 @@ function UsersPage() {
                 <option value="disabled">停用</option>
               </select>
             </div>
-            <div className="field" style={{ display: 'flex', alignItems: 'flex-end' }}>
+            <div className="field actions">
               <button className="btn btn-sm" type="button" onClick={() => { setKeyword(''); setRoleFilter(''); setStatusFilter(''); }}>重置筛选</button>
             </div>
           </div>
@@ -233,11 +233,11 @@ function UsersPage() {
             <thead>
               <tr>
                 <th>用户</th>
-                <th style={{ width: 160 }}>登录手机号</th>
-                <th style={{ width: 150 }}>角色</th>
-                <th style={{ width: 100 }}>状态</th>
+                <th style={{ width: 150 }}>登录手机号</th>
+                <th style={{ width: 140 }}>角色</th>
+                <th style={{ width: 96 }}>状态</th>
                 <th style={{ width: 170 }}>最近登录</th>
-                <th style={{ width: 150 }}>操作</th>
+                <th className="actions" style={{ width: 150 }}>操作</th>
               </tr>
             </thead>
             <tbody>
@@ -262,7 +262,7 @@ function UsersPage() {
                       ? <span className="badge badge-amber">待分配</span>
                       : <span className="badge badge-gray">停用</span>}</td>
                   <td className="cell-sub">{u.lastLoginAt ? fmtDateTime(u.lastLoginAt) : '从未登录'}</td>
-                  <td>
+                  <td className="actions">
                     <div className="row-actions">
                       <button className="btn btn-sm" type="button" onClick={() => setEditing({ user: u })}>编辑</button>
                       <button className="btn btn-sm btn-danger" type="button" onClick={() => setPendingDel(u)}>删除</button>

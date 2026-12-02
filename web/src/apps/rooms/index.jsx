@@ -192,11 +192,11 @@ function RoomsPage() {
             <thead>
               <tr>
                 <th>会议室</th>
-                <th style={{ width: 92 }}>容纳</th>
-                <th style={{ width: 360 }}>设备</th>
-                <th style={{ width: 132 }}>开放时段</th>
-                <th style={{ width: 92 }}>状态</th>
-                <th style={{ width: 150 }}>操作</th>
+                <th className="num" style={{ width: 84 }}>容纳</th>
+                <th>设备</th>
+                <th style={{ width: 120 }}>开放时段</th>
+                <th style={{ width: 84 }}>状态</th>
+                <th className="actions" style={{ width: 150 }}>操作</th>
               </tr>
             </thead>
             <tbody>
@@ -206,7 +206,7 @@ function RoomsPage() {
                     <div className="cell-title">{room.name}</div>
                     <div className="cell-sub">{room.location || '未填写位置'}</div>
                   </td>
-                  <td>{room.capacity ? `${room.capacity} 人` : '—'}</td>
+                  <td className="num">{room.capacity ? `${room.capacity} 人` : '—'}</td>
                   <td>
                     <div className="chip-row">
                       {(room.equipment || []).length
@@ -218,7 +218,7 @@ function RoomsPage() {
                   <td>{room.status === 'active'
                     ? <span className="badge badge-green">启用</span>
                     : <span className="badge badge-gray">停用</span>}</td>
-                  <td>
+                  <td className="actions">
                     <div className="row-actions">
                       <button className="btn btn-sm" type="button" onClick={() => setEditing({ room })}>编辑</button>
                       {room.status === 'active'

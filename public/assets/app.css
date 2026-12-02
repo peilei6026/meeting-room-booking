@@ -543,10 +543,16 @@ table.data th {
 }
 
 table.data td {
-  padding: 11px 14px;
+  padding: 10px 14px;
   border-bottom: 1px solid var(--line-soft);
   vertical-align: middle;
 }
+
+table.data th.num,
+table.data td.num { text-align: right; }
+table.data th.actions,
+table.data td.actions { text-align: right; }
+table.data td.actions .row-actions { justify-content: flex-end; }
 
 table.data tr:last-child td {
   border-bottom: none;
@@ -566,6 +572,15 @@ table.data tbody tr:hover td {
   color: var(--muted);
   margin-top: 2px;
 }
+
+.cell-line {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  flex-wrap: nowrap;
+}
+
+.cell-line .cell-sub { margin-top: 0; }
 
 .row-actions {
   display: flex;
@@ -907,6 +922,7 @@ table.data tbody tr:hover td {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
   gap: 16px;
+  align-items: start;
 }
 
 .role-card {
@@ -945,7 +961,6 @@ table.data tbody tr:hover td {
   font-size: 12.5px;
   color: var(--muted);
   line-height: 1.6;
-  min-height: 36px;
 }
 
 .role-perms {
@@ -960,7 +975,6 @@ table.data tbody tr:hover td {
   align-items: center;
   padding-top: 10px;
   border-top: 1px solid var(--line-soft);
-  margin-top: auto;
 }
 
 /* ---------- 权限矩阵 ---------- */
@@ -1011,11 +1025,15 @@ table.data tbody tr:hover td {
 
 /* ---------- 审计 ---------- */
 .filter-bar {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  display: flex;
+  flex-wrap: wrap;
   gap: 12px;
   align-items: end;
 }
+
+.filter-bar .field { flex: 0 0 150px; }
+.filter-bar .field.grow { flex: 1 1 180px; min-width: 150px; }
+.filter-bar .field.actions { margin-left: auto; }
 
 .audit-detail {
   font-family: "SFMono-Regular", Consolas, monospace;

@@ -80,10 +80,12 @@
     timer = setTimeout(load, 30000);
   }
 
-  function renderCard(room, ctx) {
+  /** 一行 = 一间会议室：左身份 / 中当前情况 / 右剩余时间，底部横跨全宽的时间轴 */
+  function renderRow(room, ctx) {
     const { winStart, span, currentId } = ctx;
     const current = room.current;
     const isBusy = Boolean(current);
+    const nowMin = nowMinutes();
 
     const segments = (room.reservations || []).map((r) => {
       const s = Math.max(minsOfTs(r.startAt), winStart);
@@ -92,78 +94,69 @@
       const cls = r.id === currentId
         ? 'd-seg current'
         : r.status === 'waitlist' ? 'd-seg waitlist' : 'd-seg';
-      const label = r.status === 'waitlist' ? '候补' : '';
-      return `<div class="${cls}" style="left:${((s - winStart) / span) * 100}%;width:${Math.max(0.8, ((e - s) / span) * 100)}%" title="${esc(r.title || '会议已占用')}">${label ? `<span>${label}</span>` : ''}</div>`;
+      const width = Math.max(0.8, ((e - s) / span) * 100);
+      // 块够宽才写标题，窄块只留色条，避免文字挤成噪声
+      const label = r.status === 'waitlist'
+        ? (width > 4 ? '<span>候补</span>' : '')
+        : (width > 5 ? `<span>${esc(r.title || '已占用')}</span>` : '');
+      return `<div class="${cls}" style="left:${((s - winStart) / span) * 100}%;width:${width}%" title="${esc(r.title || '会议已占用')}">${label}</div>`;
     }).join('');
 
     const gridLines = ctx.gridMinutes
       .map((m) => `<div class="d-grid-line" style="left:${((m - winStart) / span) * 100}%"></div>`)
       .join('');
 
-    let nowBlock;
+    let titleHtml;
+    let sublineHtml;
+    let sideHtml;
+    let donePct = 0;
+
     if (current) {
       const s = minsOfTs(current.startAt);
       const e = minsOfTs(current.endAt);
-      const donePct = Math.min(100, Math.max(0, ((nowMinutes() - s) / Math.max(1, e - s)) * 100));
-      const leftMin = Math.max(0, e - nowMinutes());
-      nowBlock = `
-        <div class="d-now busy">
-          <div class="d-now-top">
-            <span class="d-now-label"><i class="d-dot"></i>进行中</span>
-            <span class="d-now-until">至 ${esc(current.endTime)} · 剩 ${leftMin} 分</span>
-          </div>
-          <div class="d-title">${esc(current.title || '会议已占用')}</div>
-          <div class="d-sub">${esc(current.userName)}${current.attendees ? ` · ${current.attendees} 人` : ''}</div>
-          <div class="d-progress"><i style="width:${donePct}%"></i></div>
+      donePct = Math.min(100, Math.max(0, ((nowMin - s) / Math.max(1, e - s)) * 100));
+      const leftMin = Math.max(0, e - nowMin);
+      titleHtml = `<div class="r-title">${esc(current.title || '会议已占用')}</div>`;
+      sublineHtml = `<div class="r-subline">
+          <span>${esc(current.userName)}</span>
+          ${current.attendees ? `<i>·</i><span>${current.attendees} 人</span>` : ''}
+          <i>·</i><span class="hl">至 ${esc(current.endTime)}</span>
         </div>`;
+      sideHtml = `<div class="r-big-label">剩余</div><div class="r-big"><span>${leftMin}</span> 分</div>`;
     } else {
       const freeUntil = room.next ? room.next.startTime : ctx.winEndTime;
-      nowBlock = `
-        <div class="d-now free">
-          <div class="d-free">空闲</div>
-          <div class="d-sub">可立即使用 · 可用至 ${esc(freeUntil)}</div>
-        </div>`;
+      titleHtml = '<div class="r-title free">空闲</div>';
+      sublineHtml = '<div class="r-subline"><span>可立即使用</span></div>';
+      sideHtml = `<div class="r-big-label">可用至</div><div class="r-big free">${esc(freeUntil)}</div>`;
     }
 
-    const agendaAll = (room.reservations || [])
-      .filter((r) => r.status === 'confirmed' && r.endAt > Date.now());
-    const agenda = agendaAll.slice(0, 3);
-
-    const nextRow = room.next
-      ? `<div class="d-next-row">
-           <span class="d-next-label">下一场</span>
-           <span class="d-next-time">${esc(room.next.startTime)}–${esc(room.next.endTime)}</span>
-           <span class="d-next-title">${esc(room.next.title || '会议已占用')}</span>
-         </div>`
-      : '<div class="d-next-row muted"><span class="d-next-label">下一场</span><span class="d-next-title">今日无更多预订</span></div>';
+    const nextHtml = room.next
+      ? `<div class="r-next"><span class="k">下一场</span><span class="t">${esc(room.next.startTime)}–${esc(room.next.endTime)}</span><span class="n">${esc(room.next.title || '会议已占用')}</span></div>`
+      : '<div class="r-next muted"><span class="k">下一场</span><span class="n">今日无更多预订</span></div>';
 
     return `
-      <section class="d-card ${isBusy ? 'busy' : 'free'}">
-        <div class="d-card-head">
-          <div>
-            <div class="d-room">${esc(room.name)}</div>
-            <div class="d-loc">${esc(room.location || '未填写位置')}${room.capacity ? ` · ${room.capacity} 人` : ''}</div>
+      <section class="row ${isBusy ? 'busy' : 'free'}" style="--done:${donePct}%">
+        <div class="row-main">
+          <div class="c-identity">
+            <div class="r-name">${esc(room.name)}</div>
+            <div class="r-meta">${esc(room.location || '未填写位置')}${room.capacity ? ` · ${room.capacity} 人` : ''}</div>
           </div>
-          <span class="d-status ${isBusy ? 'busy' : 'free'}"><i></i>${isBusy ? '进行中' : '空闲'}</span>
+          <div class="c-content">
+            ${titleHtml}
+            <div class="r-line2">
+              ${sublineHtml}
+              ${nextHtml}
+            </div>
+          </div>
+          <div class="c-side">
+            ${sideHtml}
+            ${room.waitlistCount ? `<div class="r-wait">候补 ${room.waitlistCount} 条</div>` : ''}
+          </div>
         </div>
-        ${nowBlock}
-        ${nextRow}
-        <div class="d-agenda">
-          <div class="d-agenda-title"><span>今日安排</span>${agendaAll.length ? `<span class="d-agenda-count">共 ${agendaAll.length} 场</span>` : ''}</div>
-          ${agenda.length
-            ? agenda.map((r) => `
-              <div class="d-agenda-item ${r.id === currentId ? 'on' : ''}">
-                <span class="t">${esc(r.startTime)}</span>
-                <span class="n">${esc(r.title || '主题已隐藏')}</span>
-                <span class="e">${esc(r.endTime)}</span>
-              </div>`).join('')
-            : '<div class="d-agenda-empty">今日暂无预订</div>'}
-        </div>
-        <div class="d-timeline">
+        <div class="row-track">
           <div class="d-track">${gridLines}${segments}<div class="d-now-line"><i></i></div></div>
           <div class="d-hours">${ctx.hourLabels.map((m) => `<span>${pad2(Math.floor(m / 60))}</span>`).join('')}</div>
         </div>
-        ${room.waitlistCount ? `<div class="d-waitlist">候补 ${room.waitlistCount} 条</div>` : ''}
       </section>`;
   }
 
@@ -187,7 +180,7 @@
     const stats = data.stats || { rooms: 0, busy: 0, todayReservations: 0 };
     const ctxBase = { winStart, span, gridMinutes, hourLabels, winEndTime: rules.workEnd };
 
-    const cards = (data.rooms || []).map((room) => renderCard(room, {
+    const rows = (data.rooms || []).map((room) => renderRow(room, {
       ...ctxBase,
       currentId: room.current ? room.current.id : null,
     })).join('');
@@ -196,28 +189,30 @@
       <header class="d-head">
         <div class="d-brand">
           <div class="d-mark">
-            <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#ffffff" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M8 2v4M16 2v4M3 10h18"/><path d="M8 15h3"/></svg>
+            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#ffffff" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M8 2v4M16 2v4M3 10h18"/><path d="M8 15h3"/></svg>
           </div>
-          <div>
+          <div class="d-brand-text">
             <h1>会议室 · 实时占用</h1>
-            <p>${esc(data.date)} · 每 30 秒自动刷新</p>
+            <p>${esc(data.date)}</p>
           </div>
+        </div>
+        <div class="d-summary">
+          <span><b>${stats.rooms}</b> 间会议室</span>
+          <i></i>
+          <span><b class="warm">${stats.busy}</b> 间进行中</span>
+          <i></i>
+          <span>今日 <b>${stats.todayReservations}</b> 场预订</span>
         </div>
         <div class="d-clock">
           <div class="time" id="d-clock">--:--:--</div>
           <div class="date" id="d-date"></div>
         </div>
       </header>
-      <div class="d-stats">
-        <div class="d-stat"><strong>${stats.rooms}</strong><span>会议室</span></div>
-        <div class="d-stat accent"><strong>${stats.busy}</strong><span>进行中</span></div>
-        <div class="d-stat"><strong>${stats.todayReservations}</strong><span>今日预订</span></div>
-        <div class="d-now-foot"></div>
-      </div>
-      <div class="d-grid">${cards || '<div class="d-empty">暂无启用中的会议室</div>'}</div>
+      <div class="d-board">${rows || '<div class="d-empty">暂无启用中的会议室</div>'}</div>
       <footer class="d-foot">
-        <span class="live"><span class="pulse"></span>只读展示 · 免登录</span>
-        <span>Asia/Shanghai · 更新于 ${esc(new Date(data.updatedAt).toLocaleTimeString('zh-CN', { timeZone: 'Asia/Shanghai', hour12: false }))}</span>
+        <span class="live"><span class="pulse"></span>只读展示 · 每 30 秒自动刷新</span>
+        <span class="d-now-foot"></span>
+        <span>更新于 ${esc(new Date(data.updatedAt).toLocaleTimeString('zh-CN', { timeZone: 'Asia/Shanghai', hour12: false }))}</span>
       </footer>`;
     clockTick();
   }

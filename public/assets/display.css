@@ -1,13 +1,11 @@
 :root {
-  --bg: #060a12;
-  --panel: #0d1626;
-  --line: rgba(148, 163, 184, 0.16);
-  --ink: #f2f7fb;
-  --muted: #8ea1ba;
+  --bg: #05080f;
+  --line: rgba(148, 163, 184, 0.13);
+  --line-soft: rgba(148, 163, 184, 0.07);
+  --ink: #eef4fa;
+  --muted: #8a9cb5;
   --teal: #2dd4bf;
-  --teal-soft: rgba(45, 212, 191, 0.16);
   --amber: #fbbf24;
-  --amber-soft: rgba(251, 191, 36, 0.16);
   --font: -apple-system, BlinkMacSystemFont, "PingFang SC", "Segoe UI", Roboto,
     "Helvetica Neue", Arial, "Microsoft YaHei", sans-serif;
 }
@@ -21,470 +19,332 @@
 html,
 body {
   height: 100%;
+  margin: 0;
 }
 
 body {
-  margin: 0;
   font-family: var(--font);
   background:
-    radial-gradient(1100px 560px at 84% -12%, rgba(20, 184, 166, 0.16), transparent 62%),
-    radial-gradient(900px 520px at -6% 112%, rgba(56, 130, 246, 0.12), transparent 60%),
+    radial-gradient(1200px 600px at 88% -18%, rgba(20, 184, 166, 0.14), transparent 62%),
+    radial-gradient(1000px 560px at -8% 116%, rgba(56, 130, 246, 0.1), transparent 60%),
     var(--bg);
   color: var(--ink);
   overflow: hidden;
   -webkit-font-smoothing: antialiased;
 }
 
-.d-shell {
+#app {
   height: 100vh;
   display: flex;
   flex-direction: column;
-  padding: clamp(18px, 2.2vw, 34px) clamp(20px, 2.8vw, 46px);
-  gap: clamp(12px, 1.3vw, 18px);
+  padding: clamp(20px, 2vw, 30px) clamp(24px, 2.4vw, 38px) clamp(14px, 1.4vw, 20px);
+  gap: clamp(12px, 1.1vw, 16px);
 }
 
 .d-loading {
   margin: auto;
   color: var(--muted);
   letter-spacing: 0.1em;
-  font-size: 15px;
 }
 
-/* ---------- 头部 ---------- */
+/* ---------- 顶栏 ---------- */
 .d-head {
   display: flex;
-  align-items: flex-end;
+  align-items: center;
   justify-content: space-between;
-  gap: 20px;
-  flex-wrap: wrap;
+  gap: 24px;
+  flex: none;
 }
 
 .d-brand {
   display: flex;
   align-items: center;
-  gap: 15px;
+  gap: 13px;
+  flex: none;
 }
 
 .d-mark {
-  width: clamp(42px, 3.2vw, 54px);
-  height: clamp(42px, 3.2vw, 54px);
-  border-radius: 15px;
-  background: linear-gradient(140deg, #2dd4bf, #0f766e);
+  width: clamp(38px, 2.6vw, 46px);
+  height: clamp(38px, 2.6vw, 46px);
+  border-radius: 12px;
   display: grid;
   place-items: center;
-  box-shadow: 0 12px 30px rgba(20, 184, 166, 0.28), inset 0 1px 0 rgba(255, 255, 255, 0.35);
+  background: linear-gradient(150deg, #2dd4bf, #0e7490);
+  box-shadow: 0 8px 22px rgba(20, 184, 166, 0.24), inset 0 1px 0 rgba(255, 255, 255, 0.3);
 }
 
-.d-brand h1 {
+.d-brand-text h1 {
   margin: 0;
-  font-size: clamp(21px, 1.95vw, 29px);
-  font-weight: 680;
-  letter-spacing: -0.015em;
+  font-size: clamp(17px, 1.35vw, 22px);
+  font-weight: 650;
+  letter-spacing: -0.01em;
 }
 
-.d-brand p {
-  margin: 5px 0 0;
+.d-brand-text p {
+  margin: 3px 0 0;
+  font-size: clamp(10px, 0.72vw, 12px);
   color: var(--muted);
-  font-size: clamp(11px, 0.9vw, 13px);
-  letter-spacing: 0.05em;
+  letter-spacing: 0.06em;
+}
+
+.d-summary {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  color: var(--muted);
+  font-size: clamp(11px, 0.82vw, 13px);
+  letter-spacing: 0.03em;
+  padding: 0 clamp(10px, 1vw, 20px);
+  border-left: 1px solid var(--line-soft);
+  border-right: 1px solid var(--line-soft);
+}
+
+.d-summary b {
+  color: var(--ink);
+  font-size: clamp(13px, 1vw, 16px);
+  font-weight: 680;
+  font-variant-numeric: tabular-nums;
+}
+
+.d-summary b.warm {
+  color: var(--amber);
+}
+
+.d-summary i {
+  width: 3px;
+  height: 3px;
+  border-radius: 50%;
+  background: rgba(148, 163, 184, 0.4);
 }
 
 .d-clock {
   text-align: right;
+  flex: none;
 }
 
 .d-clock .time {
-  font-size: clamp(32px, 3.8vw, 54px);
+  font-size: clamp(30px, 2.9vw, 48px);
   font-weight: 700;
-  letter-spacing: -0.025em;
+  letter-spacing: -0.02em;
   font-variant-numeric: tabular-nums;
   line-height: 1;
-  background: linear-gradient(180deg, #ffffff, #9df3e6);
+  background: linear-gradient(180deg, #ffffff, #9debe0);
   -webkit-background-clip: text;
   background-clip: text;
   color: transparent;
 }
 
 .d-clock .date {
-  margin-top: 7px;
-  color: var(--muted);
-  font-size: clamp(11px, 0.95vw, 13.5px);
-  letter-spacing: 0.06em;
-}
-
-/* ---------- 概览 ---------- */
-.d-stats {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  flex-wrap: wrap;
-  padding-bottom: clamp(10px, 1vw, 14px);
-  border-bottom: 1px solid var(--line);
-}
-
-.d-stat {
-  display: flex;
-  align-items: baseline;
-  gap: 8px;
-  padding: 9px 16px;
-  border-radius: 12px;
-  background: rgba(148, 163, 184, 0.06);
-  border: 1px solid var(--line);
-  color: var(--muted);
-  font-size: clamp(11px, 0.88vw, 12.5px);
-  letter-spacing: 0.04em;
-}
-
-.d-stat strong {
-  color: var(--ink);
-  font-size: clamp(17px, 1.45vw, 22px);
-  font-weight: 700;
-  font-variant-numeric: tabular-nums;
-  line-height: 1;
-}
-
-.d-stat.accent {
-  background: var(--amber-soft);
-  border-color: rgba(251, 191, 36, 0.28);
-}
-
-.d-stat.accent strong {
-  color: var(--amber);
-}
-
-.d-now-foot {
-  margin-left: auto;
-  color: rgba(148, 163, 184, 0.6);
-  font-size: clamp(10px, 0.78vw, 11.5px);
-  letter-spacing: 0.08em;
-  font-variant-numeric: tabular-nums;
-}
-
-/* ---------- 房间卡片 ---------- */
-.d-grid {
-  flex: 1;
-  min-height: 0;
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(620px, 1fr));
-  grid-auto-rows: auto;
-  align-content: center;
-  gap: clamp(12px, 1.3vw, 20px);
-  overflow: auto;
-}
-
-.d-card {
-  position: relative;
-  display: flex;
-  flex-direction: column;
-  justify-content: space-between;
-  gap: clamp(9px, 0.8vw, 12px);
-  padding: clamp(14px, 1.1vw, 17px) clamp(14px, 1.1vw, 17px) clamp(12px, 0.9vw, 15px);
-  border-radius: 20px;
-  border: 1px solid var(--line);
-  background:
-    linear-gradient(168deg, rgba(26, 40, 62, 0.94), rgba(11, 18, 30, 0.97));
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05), 0 18px 40px rgba(2, 6, 14, 0.45);
-  overflow: hidden;
-  min-height: 0;
-}
-
-.d-card::before {
-  content: "";
-  position: absolute;
-  inset: 0 auto 0 0;
-  width: 4px;
-  background: linear-gradient(180deg, var(--teal), rgba(45, 212, 191, 0.25));
-}
-
-.d-card.busy::before {
-  background: linear-gradient(180deg, var(--amber), rgba(251, 191, 36, 0.3));
-}
-
-.d-card.busy {
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05), 0 18px 40px rgba(2, 6, 14, 0.45),
-    0 0 0 1px rgba(251, 191, 36, 0.12) inset;
-}
-
-.d-card-head {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 12px;
-}
-
-.d-room {
-  font-size: clamp(17px, 1.4vw, 22px);
-  font-weight: 680;
-  letter-spacing: -0.015em;
-  line-height: 1.2;
-}
-
-.d-loc {
   margin-top: 5px;
   color: var(--muted);
-  font-size: clamp(11px, 0.82vw, 12.5px);
-  letter-spacing: 0.03em;
+  font-size: clamp(10px, 0.74vw, 12.5px);
+  letter-spacing: 0.05em;
 }
 
-.d-status {
-  display: inline-flex;
+/* ---------- 看板 ---------- */
+.d-board {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-start;
+  gap: clamp(10px, 0.9vw, 15px);
+}
+
+.row {
+  position: relative;
+  flex: 1 1 0;
+  max-height: clamp(180px, 23vh, 260px);
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  padding: clamp(12px, 1vw, 18px) clamp(18px, 1.4vw, 26px) clamp(8px, 0.7vw, 12px);
+  border-radius: 16px;
+  border: 1px solid var(--line);
+  border-left: 3px solid var(--teal);
+  background: linear-gradient(102deg, rgba(24, 36, 57, 0.82), rgba(10, 16, 27, 0.9));
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.04), 0 10px 26px rgba(2, 6, 14, 0.35);
+  overflow: hidden;
+}
+
+.row.busy {
+  border-left-color: var(--amber);
+  background: linear-gradient(102deg, rgba(38, 33, 22, 0.72), rgba(12, 16, 24, 0.92) 34%);
+}
+
+.row-main {
+  flex: 1;
+  min-height: 0;
+  display: flex;
   align-items: center;
-  gap: 6px;
-  padding: 5px 12px;
-  border-radius: 999px;
-  font-size: clamp(10px, 0.78vw, 11.5px);
-  font-weight: 650;
+  gap: clamp(16px, 1.6vw, 30px);
+}
+
+/* 左：房间身份 */
+.c-identity {
+  flex: none;
+  width: clamp(180px, 13vw, 260px);
+  min-width: 0;
+}
+
+.r-name {
+  font-size: clamp(16px, 1.15vw, 20px);
+  font-weight: 680;
+  letter-spacing: -0.01em;
   white-space: nowrap;
-  letter-spacing: 0.03em;
-  border: 1px solid transparent;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
-.d-status i {
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  display: inline-block;
+.r-meta {
+  margin-top: 4px;
+  font-size: clamp(10px, 0.72vw, 12px);
+  color: var(--muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
-.d-status.free {
-  background: var(--teal-soft);
-  color: #5eead4;
-  border-color: rgba(45, 212, 191, 0.3);
-}
-
-.d-status.free i {
-  background: var(--teal);
-}
-
-.d-status.busy {
-  background: var(--amber-soft);
-  color: var(--amber);
-  border-color: rgba(251, 191, 36, 0.32);
-}
-
-.d-status.busy i {
-  background: var(--amber);
-  animation: blink 2.4s ease-in-out infinite;
-}
-
-/* ---------- 当前状态（主体） ---------- */
-.d-now {
-  flex: 0 0 auto;
-  min-height: 92px;
+/* 中：当前情况 */
+.c-content {
+  flex: 1;
+  min-width: 0;
   display: flex;
   flex-direction: column;
   justify-content: center;
-  gap: 7px;
-}
-
-.d-now.busy {
-  justify-content: flex-start;
-  padding-top: 2px;
-}
-
-.d-now-top {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-}
-
-.d-now-label {
-  display: inline-flex;
-  align-items: center;
   gap: 6px;
-  font-size: clamp(10px, 0.78vw, 11.5px);
-  letter-spacing: 0.12em;
-  color: var(--amber);
-  font-weight: 620;
 }
 
-.d-now-until {
-  color: var(--muted);
-  font-size: clamp(10px, 0.8vw, 12px);
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
-}
-
-.d-dot {
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  background: var(--amber);
-  box-shadow: 0 0 0 3px rgba(251, 191, 36, 0.18);
-}
-
-.d-title {
-  font-size: clamp(18px, 1.45vw, 23px);
-  font-weight: 660;
+.r-title {
+  font-size: clamp(21px, 1.7vw, 32px);
+  font-weight: 700;
   letter-spacing: -0.02em;
-  line-height: 1.3;
-  display: -webkit-box;
-  -webkit-line-clamp: 2;
-  -webkit-box-orient: vertical;
-  overflow: hidden;
-}
-
-.d-sub {
-  color: var(--muted);
-  font-size: clamp(11px, 0.9vw, 13px);
-  letter-spacing: 0.02em;
+  line-height: 1.2;
+  white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-  white-space: nowrap;
 }
 
-.d-free {
-  font-size: clamp(28px, 2.3vw, 40px);
-  font-weight: 720;
-  letter-spacing: -0.03em;
-  line-height: 1.1;
-  background: linear-gradient(120deg, #ffffff, #7fe9db);
+.r-title.free {
+  background: linear-gradient(100deg, #eafffb, #5eead4);
   -webkit-background-clip: text;
   background-clip: text;
   color: transparent;
 }
 
-.d-free + .d-sub {
-  color: rgba(94, 234, 212, 0.72);
-  font-size: clamp(11.5px, 0.95vw, 13.5px);
-}
-
-.d-progress {
-  margin-top: 4px;
-  height: 4px;
-  border-radius: 999px;
-  background: rgba(148, 163, 184, 0.16);
-  overflow: hidden;
-}
-
-.d-progress i {
-  display: block;
-  height: 100%;
-  border-radius: 999px;
-  background: linear-gradient(90deg, var(--amber), #fdba74);
-  box-shadow: 0 0 10px rgba(251, 191, 36, 0.45);
-}
-
-/* ---------- 下一场 ---------- */
-.d-next-row {
+.r-line2 {
   display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 9px 12px;
-  border-radius: 10px;
-  background: rgba(148, 163, 184, 0.07);
-  border: 1px solid var(--line);
-  font-size: clamp(11px, 0.86vw, 12.5px);
+  align-items: baseline;
+  justify-content: flex-start;
+  gap: clamp(18px, 2.2vw, 38px);
   min-width: 0;
 }
 
-.d-next-label {
+.r-subline {
+  display: flex;
   flex: none;
-  color: rgba(148, 163, 184, 0.72);
-  letter-spacing: 0.08em;
-  font-size: clamp(9.5px, 0.72vw, 11px);
+  align-items: center;
+  gap: 7px;
+  font-size: clamp(10.5px, 0.78vw, 13px);
+  color: var(--muted);
+  white-space: nowrap;
+  overflow: hidden;
 }
 
-.d-next-time {
-  flex: none;
+.r-subline i {
+  color: rgba(148, 163, 184, 0.4);
+  font-style: normal;
+}
+
+.r-subline .hl {
   color: var(--amber);
-  font-variant-numeric: tabular-nums;
-  font-weight: 620;
 }
 
-.d-next-title {
-  color: #cbd5e1;
+.r-next {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  min-width: 0;
+  font-size: clamp(10px, 0.72vw, 12px);
+  color: rgba(203, 213, 225, 0.72);
+  white-space: nowrap;
+  overflow: hidden;
+}
+
+.r-next .k {
+  color: rgba(148, 163, 184, 0.45);
+  letter-spacing: 0.1em;
+  font-size: clamp(9px, 0.62vw, 10.5px);
+}
+
+.r-next .t {
+  color: rgba(148, 163, 184, 0.9);
+  font-variant-numeric: tabular-nums;
+}
+
+.r-next .n {
   overflow: hidden;
   text-overflow: ellipsis;
-  white-space: nowrap;
 }
 
-.d-next-row.muted .d-next-title {
-  color: rgba(148, 163, 184, 0.55);
+.r-next.muted .n {
+  color: rgba(148, 163, 184, 0.4);
 }
 
-/* ---------- 今日安排 ---------- */
-.d-agenda {
-  flex: 0 0 auto;
-  min-height: 0;
-  overflow: hidden;
-  padding-top: 9px;
-  border-top: 1px solid var(--line);
-}
-
-.d-agenda-title {
+/* 右：剩余 / 可用至 */
+.c-side {
+  flex: none;
+  width: clamp(120px, 9vw, 170px);
+  text-align: right;
   display: flex;
-  justify-content: space-between;
-  align-items: baseline;
-  font-size: clamp(9px, 0.7vw, 10.5px);
-  letter-spacing: 0.16em;
-  color: rgba(148, 163, 184, 0.68);
-  margin-bottom: 7px;
-  padding-right: 2px;
+  flex-direction: column;
+  justify-content: center;
+  gap: 2px;
 }
 
-.d-agenda-count {
-  color: rgba(148, 163, 184, 0.5);
+.r-big-label {
+  font-size: clamp(9px, 0.62vw, 10.5px);
+  color: rgba(148, 163, 184, 0.55);
+  letter-spacing: 0.14em;
+}
+
+.r-big {
+  font-size: clamp(24px, 1.9vw, 36px);
+  font-weight: 720;
+  line-height: 1.05;
+  font-variant-numeric: tabular-nums;
+  color: var(--amber);
+}
+
+.r-big.free {
+  color: var(--teal);
+  font-size: clamp(21px, 1.6vw, 30px);
+}
+
+.r-wait {
+  margin-top: 3px;
+  font-size: clamp(9px, 0.64vw, 11px);
+  color: var(--amber);
   letter-spacing: 0.04em;
 }
 
-.d-agenda-item {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  font-size: clamp(11px, 0.84vw, 12.5px);
-  color: #cbd5e1;
-  padding: 2px 0;
-  min-width: 0;
-}
-
-.d-agenda-item .t {
+/* 时间轴：横跨整行，各行刻度严格对齐 */
+.row-track {
   flex: none;
-  color: rgba(148, 163, 184, 0.85);
-  font-variant-numeric: tabular-nums;
-  width: 44px;
-}
-
-.d-agenda-item .n {
-  flex: 1;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.d-agenda-item .e {
-  flex: none;
-  color: rgba(148, 163, 184, 0.5);
-  font-variant-numeric: tabular-nums;
-  font-size: clamp(10px, 0.74vw, 11.5px);
-}
-
-.d-agenda-item.on .n {
-  color: var(--amber);
-  font-weight: 600;
-}
-
-.d-agenda-empty {
-  color: rgba(148, 163, 184, 0.42);
-  font-size: clamp(11px, 0.84vw, 12.5px);
-}
-
-/* ---------- 时间轴 ---------- */
-.d-timeline {
-  margin-top: 4px;
-  padding-top: 6px;
-  border-top: 1px solid rgba(148, 163, 184, 0.1);
+  margin-top: clamp(6px, 0.5vw, 9px);
 }
 
 .d-track {
   position: relative;
-  height: clamp(26px, 2.2vw, 34px);
-  border-radius: 10px;
-  background:
-    linear-gradient(180deg, rgba(148, 163, 184, 0.06), rgba(148, 163, 184, 0.1));
-  border: 1px solid rgba(148, 163, 184, 0.12);
+  height: clamp(26px, 1.95vw, 34px);
+  border-radius: 6px;
+  background: linear-gradient(180deg, rgba(148, 163, 184, 0.05), rgba(148, 163, 184, 0.09));
+  border: 1px solid rgba(148, 163, 184, 0.08);
   overflow: hidden;
+}
+
+.row.busy .d-track {
+  background: linear-gradient(180deg, rgba(251, 191, 36, 0.05), rgba(148, 163, 184, 0.07));
 }
 
 .d-grid-line {
@@ -492,77 +352,126 @@ body {
   top: 0;
   bottom: 0;
   width: 1px;
-  background: rgba(148, 163, 184, 0.14);
+  background: rgba(148, 163, 184, 0.1);
 }
 
 .d-seg {
   position: absolute;
-  top: 7px;
-  bottom: 7px;
-  border-radius: 6px;
-  background: rgba(45, 212, 191, 0.5);
-  border: 1px solid rgba(45, 212, 191, 0.55);
+  top: 4px;
+  bottom: 4px;
+  border-radius: 4px;
+  background: rgba(45, 212, 191, 0.42);
+  border: 1px solid rgba(45, 212, 191, 0.45);
+  display: flex;
+  align-items: center;
+  padding: 0 7px;
+  overflow: hidden;
+}
+
+.d-seg > span {
+  font-size: clamp(8.5px, 0.62vw, 11px);
+  letter-spacing: 0.02em;
+  color: rgba(240, 253, 250, 0.92);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .d-seg.current {
-  background: linear-gradient(180deg, rgba(251, 191, 36, 0.9), rgba(245, 158, 11, 0.85));
-  border-color: rgba(253, 224, 71, 0.85);
-  box-shadow: 0 0 16px rgba(251, 191, 36, 0.5);
-  top: 4px;
-  bottom: 4px;
+  top: 2px;
+  bottom: 2px;
+  background: linear-gradient(180deg, rgba(251, 191, 36, 0.92), rgba(245, 158, 11, 0.88));
+  border-color: rgba(253, 224, 71, 0.75);
+  box-shadow: 0 0 14px rgba(251, 191, 36, 0.45);
 }
 
 .d-seg.waitlist {
   background: transparent;
-  border: 1px dashed rgba(148, 163, 184, 0.55);
+  border: 1px dashed rgba(148, 163, 184, 0.45);
   display: flex;
   align-items: center;
   justify-content: center;
 }
 
-.d-seg.waitlist span {
-  font-size: clamp(8px, 0.6vw, 9.5px);
-  color: rgba(148, 163, 184, 0.8);
+.d-seg.current > span {
+  color: #221a05;
+  font-weight: 650;
+}
+
+.d-seg.waitlist {
+  justify-content: center;
+  padding: 0;
+}
+
+.d-seg.waitlist > span {
+  font-size: clamp(7.5px, 0.55vw, 9px);
+  color: rgba(148, 163, 184, 0.75);
+  letter-spacing: 0.05em;
 }
 
 .d-now-line {
   position: absolute;
   top: 0;
   bottom: 0;
-  width: 2px;
-  margin-left: -1px;
+  width: 1.5px;
+  margin-left: -0.75px;
   background: #ffffff;
-  box-shadow: 0 0 12px rgba(255, 255, 255, 0.7);
+  box-shadow: 0 0 10px rgba(255, 255, 255, 0.65);
   transition: left 1s linear;
 }
 
 .d-now-line i {
   position: absolute;
-  top: -3px;
+  top: -2px;
   left: 50%;
   transform: translateX(-50%);
-  width: 8px;
-  height: 8px;
+  width: 6px;
+  height: 6px;
   border-radius: 50%;
   background: #ffffff;
-  box-shadow: 0 0 10px rgba(255, 255, 255, 0.9);
+  box-shadow: 0 0 8px rgba(255, 255, 255, 0.85);
 }
 
 .d-hours {
   display: flex;
   justify-content: space-between;
-  margin-top: 6px;
-  padding: 0 2px;
-  color: rgba(148, 163, 184, 0.6);
-  font-size: clamp(9px, 0.72vw, 10.5px);
+  margin-top: 4px;
+  padding: 0 1px;
+  color: rgba(148, 163, 184, 0.42);
+  font-size: clamp(8px, 0.6vw, 10.5px);
   font-variant-numeric: tabular-nums;
-  letter-spacing: 0.02em;
+  letter-spacing: 0.03em;
 }
 
-.d-waitlist {
-  color: var(--amber);
-  font-size: clamp(10px, 0.78vw, 11.5px);
-  letter-spacing: 0.04em;
+/* ---------- 页脚 ---------- */
+.d-foot {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  color: rgba(148, 163, 184, 0.45);
+  font-size: clamp(9px, 0.66vw, 11.5px);
+  letter-spacing: 0.05em;
+}
+
+.d-foot .live {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.d-foot .pulse {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--teal);
+  animation: pulse 2s infinite;
+}
+
+.d-now-foot {
+  color: rgba(148, 163, 184, 0.62);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.08em;
 }
 
 /* ---------- 其它 ---------- */
@@ -575,9 +484,7 @@ body {
 }
 
 .d-error {
-  flex: 1;
-  display: grid;
-  place-items: center;
+  margin: auto;
   text-align: center;
   color: #fca5a5;
   font-size: 15px;
@@ -589,54 +496,20 @@ body {
   opacity: 0.7;
 }
 
-.d-foot {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  color: rgba(148, 163, 184, 0.55);
-  font-size: clamp(10px, 0.78vw, 11.5px);
-  letter-spacing: 0.05em;
-}
-
-.d-foot .live {
-  display: inline-flex;
-  align-items: center;
-  gap: 7px;
-}
-
-.d-foot .pulse {
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  background: var(--teal);
-  box-shadow: 0 0 0 0 rgba(45, 212, 191, 0.5);
-  animation: pulse 2s infinite;
-}
-
 @keyframes pulse {
   0% {
     box-shadow: 0 0 0 0 rgba(45, 212, 191, 0.45);
   }
   70% {
-    box-shadow: 0 0 0 9px rgba(45, 212, 191, 0);
+    box-shadow: 0 0 0 8px rgba(45, 212, 191, 0);
   }
   100% {
     box-shadow: 0 0 0 0 rgba(45, 212, 191, 0);
   }
 }
 
-@keyframes blink {
-  0%, 100% {
-    opacity: 1;
-  }
-  50% {
-    opacity: 0.35;
-  }
-}
-
 @media (prefers-reduced-motion: reduce) {
-  .d-foot .pulse,
-  .d-status.busy i {
+  .d-foot .pulse {
     animation: none;
   }
 
@@ -646,37 +519,63 @@ body {
 }
 
 /* ---------- 适配 ---------- */
-@media (min-width: 1500px) {
-  .d-grid {
-    grid-template-columns: repeat(auto-fit, minmax(660px, 1fr));
+@media (max-height: 800px) {
+  .row {
+    padding-top: 10px;
+    padding-bottom: 8px;
+  }
+
+  .r-subline,
+  .r-next {
+    font-size: 10px;
   }
 }
 
-@media (max-width: 900px) {
-  .d-track {
-    height: 30px;
+@media (max-width: 1100px) {
+  .d-summary {
+    display: none;
+  }
+
+  .c-identity {
+    width: 150px;
+  }
+
+  .c-side {
+    width: 100px;
   }
 }
 
-@media (max-width: 640px) {
+@media (max-width: 760px) {
   body {
     overflow: auto;
   }
 
-  .d-shell {
+  #app {
     height: auto;
     min-height: 100vh;
   }
 
-  .d-grid {
-    grid-auto-rows: auto;
+  .d-board {
+    overflow: visible;
   }
 
-  .d-card {
-    min-height: 200px;
+  .row {
+    flex: none;
   }
 
-  .d-free {
-    font-size: 30px;
+  .row-main {
+    flex-wrap: wrap;
+    align-items: flex-start;
+    gap: 10px;
+  }
+
+  .c-identity,
+  .c-side {
+    width: 100%;
+    text-align: left;
+  }
+
+  .r-big {
+    font-size: 24px;
   }
 }

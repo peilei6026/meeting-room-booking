@@ -506,7 +506,7 @@
         </article>`;
   }
 
-  const qtState = { items: [], todayStart: 0 };
+  const qtState = { items: [], todayStart: 0, query: '' };
 
   function qtCardEl(task) {
     const box = document.createElement('div');
@@ -518,31 +518,94 @@
     return document.querySelector(`.qt-list[data-quadrant="${qid}"]`);
   }
 
+  function qtDoneEl(qid) {
+    return document.querySelector(`.qt-foot[data-quadrant="${qid}"]`);
+  }
+
+  function qtDoneListEl(qid) {
+    const wrap = qtDoneEl(qid);
+    return wrap ? wrap.querySelector('.qt-done-list') : null;
+  }
+
+  // 按完成状态落到对应区域：未完成进列内待办区，已完成进列底归档区
+  function qtPlaceCard(task) {
+    const card = qtCardEl(task);
+    if (task.done) {
+      const doneList = qtDoneListEl(task.quadrant);
+      if (!doneList) return card;
+      doneList.insertBefore(card, doneList.firstChild);
+    } else {
+      const list = qtListEl(task.quadrant);
+      if (!list) return card;
+      list.appendChild(card);
+    }
+    return card;
+  }
+
+  function qtSyncStats() {
+    const box = document.querySelector('.qt-stats');
+    if (!box) return;
+    const items = qtState.items;
+    const today = qtState.todayStart;
+    const pending = items.filter((i) => !i.done).length;
+    const overdue = items.filter((i) => !i.done && i.dueAt && Number(i.dueAt) < today).length;
+    const dueToday = items.filter((i) => !i.done && i.dueAt && Number(i.dueAt) === today).length;
+    const doneCount = items.filter((i) => i.done).length;
+    box.innerHTML = `
+      <span>待办 <b>${pending}</b></span>
+      <span${overdue ? ' class="is-alert"' : ''}>逾期 <b>${overdue}</b></span>
+      <span>今日到期 <b>${dueToday}</b></span>
+      <span>已完成 <b>${doneCount}</b></span>`;
+  }
+
+  function qtFilterCards() {
+    const q = (qtState.query || '').trim().toLowerCase();
+    document.querySelectorAll('.qt-card').forEach((card) => {
+      const task = qtState.items.find((i) => i.id === Number(card.dataset.id));
+      const text = task ? `${task.title} ${task.note || ''}`.toLowerCase() : '';
+      card.classList.toggle('is-hidden', !!q && !text.includes(q));
+    });
+    QUADRANTS.forEach((q) => qtSyncCol(q.id));
+  }
+
   function qtSyncCol(qid) {
     const list = qtListEl(qid);
     if (!list) return;
     const col = document.querySelector(`.qt-col[data-quadrant="${qid}"]`);
-    const cards = list.querySelectorAll('.qt-card');
-    let pendingCount = 0;
-    cards.forEach((card) => {
-      if (!card.classList.contains('is-done')) pendingCount += 1;
-    });
+    const cards = Array.from(list.querySelectorAll('.qt-card'));
     const countEl = col ? col.querySelector('.qt-count') : null;
-    if (countEl) countEl.textContent = String(pendingCount);
+    if (countEl) countEl.textContent = String(cards.length);
 
-    const addBtn = list.querySelector('.qt-add');
     const empty = list.querySelector('.qt-empty');
-    if (cards.length === 0) {
-      if (!empty && addBtn) {
+    const visible = cards.filter((card) => !card.classList.contains('is-hidden'));
+    if (visible.length === 0) {
+      const text = qtState.query ? '没有匹配的任务' : '把任务拖到这里';
+      if (empty) empty.textContent = text;
+      else {
         const ph = document.createElement('div');
         ph.className = 'qt-empty';
-        ph.textContent = '把任务拖到这里';
-        list.insertBefore(ph, addBtn);
+        ph.textContent = text;
+        list.appendChild(ph);
       }
     } else if (empty) {
       empty.remove();
     }
-    if (addBtn && addBtn !== list.lastElementChild) list.appendChild(addBtn);
+
+    const foot = qtDoneEl(qid);
+    if (foot) {
+      const doneList = foot.querySelector('.qt-done-list');
+      const toggle = foot.querySelector('.qt-done-toggle');
+      const n = doneList.querySelectorAll('.qt-card').length;
+      if (toggle) toggle.hidden = n === 0;
+      if (n === 0) {
+        doneList.hidden = true;
+        if (toggle) toggle.setAttribute('aria-expanded', 'false');
+        foot.classList.remove('is-open');
+      }
+      const label = foot.querySelector('.qt-done-n');
+      if (label) label.textContent = `已完成 ${n}`;
+    }
+    qtSyncStats();
   }
 
   function qtFlash(el) {
@@ -561,30 +624,35 @@
     return el;
   }
 
-  function qtMoveCard(task, fromQuadrant) {
-    const list = qtListEl(task.quadrant);
-    if (!list) return null;
+  function qtMoveCard(task) {
     const old = document.querySelector(`.qt-card[data-id="${task.id}"]`);
-    const el = qtCardEl(task);
     if (old) old.remove();
-    const addBtn = list.querySelector('.qt-add');
-    if (addBtn) list.insertBefore(el, addBtn);
-    else list.appendChild(el);
+    const el = qtPlaceCard(task);
     qtFlash(el);
-    qtSyncCol(fromQuadrant);
-    qtSyncCol(task.quadrant);
     return el;
   }
 
   function qtApply(updated, fromQuadrant) {
     if (!updated) return;
     const idx = qtState.items.findIndex((item) => item.id === updated.id);
+    const prev = idx >= 0 ? qtState.items[idx] : null;
     if (idx >= 0) qtState.items[idx] = updated;
-    if (fromQuadrant && Number(fromQuadrant) !== Number(updated.quadrant)) {
-      qtMoveCard(updated, fromQuadrant);
+    else qtState.items.push(updated);
+    const movedCol = prev && Number(prev.quadrant) !== Number(updated.quadrant);
+    const toggledDone = prev && Boolean(prev.done) !== Boolean(updated.done);
+    if (movedCol || toggledDone) {
+      qtMoveCard(updated);
+      if (prev) qtSyncCol(prev.quadrant);
+      qtSyncCol(updated.quadrant);
+      if (toggledDone && updated.done) {
+        const foot = qtDoneEl(updated.quadrant);
+        const toggle = foot ? foot.querySelector('.qt-done-toggle') : null;
+        if (toggle && !toggle.hidden) qtFlash(toggle);
+      }
     } else {
       qtReplaceCard(updated);
     }
+    qtFilterCards();
   }
 
   function qtRemove(task) {
@@ -612,6 +680,12 @@
         <div class="field">
           <label>截止日期（可选）</label>
           <input class="input" id="edit-due" type="date" value="${task.dueAt ? toDateInput(task.dueAt) : ''}" />
+          <div class="qt-due-quick">
+            <button type="button" data-quick="0">今天</button>
+            <button type="button" data-quick="1">明天</button>
+            <button type="button" data-quick="week">本周日</button>
+            <button type="button" data-quick="clear">清除</button>
+          </div>
         </div>
         <div class="field">
           <label>所在象限</label>
@@ -625,6 +699,27 @@
         <button class="btn btn-primary" id="edit-save">保存</button>
       </div>
     `);
+    const quick = document.querySelector('.qt-due-quick');
+    if (quick) {
+      quick.addEventListener('click', (e) => {
+        const btn = e.target.closest('[data-quick]');
+        if (!btn) return;
+        const input = $('#edit-due');
+        if (!input) return;
+        const kind = btn.dataset.quick;
+        if (kind === 'clear') {
+          input.value = '';
+          return;
+        }
+        const base = new Date();
+        if (kind === 'week') {
+          base.setDate(base.getDate() + ((7 - base.getDay()) % 7));
+        } else {
+          base.setDate(base.getDate() + Number(kind));
+        }
+        input.value = toDateInput(base.getTime());
+      });
+    }
     $('#edit-save').addEventListener('click', async () => {
       const title = $('#edit-title').value.trim();
       if (!title) {
@@ -678,8 +773,15 @@
           <button type="submit">添加</button>
         </form>
       </div>
+      <div class="qt-tools">
+        <input class="qt-search" id="qt-search" placeholder="搜索任务…" autocomplete="off" aria-label="搜索任务" />
+        <div class="qt-stats"></div>
+      </div>
       <div class="qt-board">
-        ${QUADRANTS.map((q) => `
+        ${QUADRANTS.map((q) => {
+          const todo = items.filter((item) => item.quadrant === q.id && !item.done);
+          const done = items.filter((item) => item.quadrant === q.id && item.done);
+          return `
           <section class="qt-col" data-quadrant="${q.id}" aria-label="${q.title}">
             <header class="qt-col-head">
               <span class="qt-mark"></span>
@@ -687,15 +789,36 @@
                 <div class="qt-col-title">${q.title}</div>
                 <div class="qt-col-hint">${q.hint}</div>
               </div>
-              <span class="qt-count">${pending(q.id)}</span>
+              <span class="qt-count">${todo.length}</span>
             </header>
             <div class="qt-list" data-quadrant="${q.id}">
-              ${items.filter((item) => item.quadrant === q.id).map((item) => quadrantCard(item, todayStart)).join('')}
-              ${items.some((item) => item.quadrant === q.id) ? '' : '<div class="qt-empty">把任务拖到这里</div>'}
-              <button class="qt-add" type="button" data-add="${q.id}">＋ 添加任务</button>
+              ${todo.map((item) => quadrantCard(item, todayStart)).join('')}
+              ${todo.length ? '' : '<div class="qt-empty">把任务拖到这里</div>'}
             </div>
-          </section>`).join('')}
+            <div class="qt-foot" data-quadrant="${q.id}">
+              <button class="qt-add" type="button" data-add="${q.id}">＋ 添加任务</button>
+              <button class="qt-done-toggle" type="button" aria-expanded="false"${done.length ? '' : ' hidden'}>
+                <span class="qt-done-n">已完成 ${done.length}</span>
+                <span class="qt-done-caret">▾</span>
+              </button>
+              <div class="qt-done-list" hidden>
+                ${done.map((item) => quadrantCard(item, todayStart)).join('')}
+              </div>
+            </div>
+          </section>`;
+        }).join('')}
       </div>`;
+
+    qtSyncStats();
+
+    const search = $('#qt-search');
+    if (search) {
+      search.value = qtState.query || '';
+      search.addEventListener('input', () => {
+        qtState.query = search.value;
+        qtFilterCards();
+      });
+    }
 
     $('#qt-form').addEventListener('submit', async (e) => {
       e.preventDefault();
@@ -713,10 +836,8 @@
         const list = qtListEl(quadrant);
         if (task && list) {
           qtState.items.push(task);
-          const addBtn = list.querySelector('.qt-add');
           const el = qtCardEl(task);
-          if (addBtn) list.insertBefore(el, addBtn);
-          else list.appendChild(el);
+          list.appendChild(el);
           qtFlash(el);
           qtSyncCol(quadrant);
           el.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
@@ -733,6 +854,16 @@
     if (!board) return;
 
     board.addEventListener('click', (e) => {
+      const doneToggle = e.target.closest('.qt-done-toggle');
+      if (doneToggle) {
+        const wrap = doneToggle.closest('.qt-foot');
+        const doneList = wrap.querySelector('.qt-done-list');
+        const open = doneList.hidden;
+        doneList.hidden = !open;
+        doneToggle.setAttribute('aria-expanded', String(open));
+        wrap.classList.toggle('is-open', open);
+        return;
+      }
       const addBtn = e.target.closest('.qt-add');
       if (addBtn) {
         const qid = Number(addBtn.dataset.add);

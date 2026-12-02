@@ -6,7 +6,7 @@ import { can, todayStr, weekdayOf } from '../../lib/format.js';
 
 const QUADRANTS = {
   1: { name: '重要且紧急', color: '#dc2626' },
-  2: { name: '重要不紧急', color: '#0f766e' },
+  2: { name: '重要不紧急', color: '#2563eb' },
   3: { name: '紧急不重要', color: '#f59e0b' },
   4: { name: '不重要不紧急', color: '#94a3b8' },
 };

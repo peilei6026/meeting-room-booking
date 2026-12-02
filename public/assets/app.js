@@ -2312,11 +2312,11 @@
                 <div class="field" style="margin-top:16px">
                   <label>时间冲突策略</label>
                   <div style="display:flex;gap:10px;flex-wrap:wrap">
-                    <label class="check" style="border:1px solid ${s.conflict_strategy === 'reject' ? '#5eead4' : 'var(--line)'};padding:10px 14px;border-radius:10px">
+                    <label class="check" style="border:1px solid ${s.conflict_strategy === 'reject' ? '#93c5fd' : 'var(--line)'};padding:10px 14px;border-radius:10px">
                       <input type="radio" name="strategy" value="reject" ${s.conflict_strategy === 'reject' ? 'checked' : ''} ${readonly ? 'disabled' : ''}>
                       拒绝：直接提示冲突时段
                     </label>
-                    <label class="check" style="border:1px solid ${s.conflict_strategy === 'waitlist' ? '#5eead4' : 'var(--line)'};padding:10px 14px;border-radius:10px">
+                    <label class="check" style="border:1px solid ${s.conflict_strategy === 'waitlist' ? '#93c5fd' : 'var(--line)'};padding:10px 14px;border-radius:10px">
                       <input type="radio" name="strategy" value="waitlist" ${s.conflict_strategy === 'waitlist' ? 'checked' : ''} ${readonly ? 'disabled' : ''}>
                       排队候补：自动转正
                     </label>

@@ -154,7 +154,7 @@ function SettingsPage() {
                       className="check"
                       key={value}
                       style={{
-                        border: `1px solid ${form.conflict_strategy === value ? '#5eead4' : 'var(--line)'}`,
+                        border: `1px solid ${form.conflict_strategy === value ? '#93c5fd' : 'var(--line)'}`,
                         padding: '10px 14px',
                         borderRadius: 10,
                       }}

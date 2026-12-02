@@ -1,0 +1,407 @@
+import { createRoot } from 'react-dom/client';
+import { useEffect, useState } from 'react';
+import { api } from '../../lib/api.js';
+import { toast } from '../../lib/ui.jsx';
+import { can, todayStr, weekdayOf } from '../../lib/format.js';
+
+const QUADRANTS = {
+  1: { name: '重要且紧急', color: '#dc2626' },
+  2: { name: '重要不紧急', color: '#0f766e' },
+  3: { name: '紧急不重要', color: '#f59e0b' },
+  4: { name: '不重要不紧急', color: '#94a3b8' },
+};
+
+const dayStartOf = (dateStr) => new Date(`${dateStr}T00:00:00+08:00`).getTime();
+
+function greeting() {
+  const d = new Date(Date.now() + 8 * 3600 * 1000);
+  const h = d.getUTCHours();
+  if (h < 5) return '夜深了';
+  if (h < 11) return '早上好';
+  if (h < 14) return '中午好';
+  if (h < 18) return '下午好';
+  return '晚上好';
+}
+
+function dateText(dateStr) {
+  const [, m, d] = dateStr.split('-').map(Number);
+  return `${m} 月 ${d} 日 · ${weekdayOf(dateStr)}`;
+}
+
+function minutesLeft(ts, now) {
+  return Math.max(0, Math.round((Number(ts) - now) / 60000));
+}
+
+function meetingState(item, now) {
+  if (item.status === 'waitlist') return 'wait';
+  if (item.startAt <= now && item.endAt > now) return 'now';
+  if (item.endAt <= now) return 'past';
+  return 'next';
+}
+
+function meetHint(item, now) {
+  const m = minutesLeft(item.startAt, now);
+  if (m < 60) return `${m} 分钟后开始`;
+  const h = Math.floor(m / 60);
+  return `${h} 小时后开始`;
+}
+
+function endHint(item, now) {
+  const m = Math.max(0, Math.round((now - item.endAt) / 60000));
+  if (m < 60) return `${m} 分钟前结束`;
+  return `${Math.floor(m / 60)} 小时前结束`;
+}
+
+function dueText(ts) {
+  const d = new Date(Number(ts) + 8 * 3600 * 1000);
+  return `${d.getUTCMonth() + 1} 月 ${d.getUTCDate()} 日`;
+}
+
+function TaskRow({ task, onDone, onOpen }) {
+  const q = QUADRANTS[task.quadrant] || QUADRANTS[1];
+  const today = dayStartOf(todayStr());
+  const due = task.dueAt ? Number(task.dueAt) : null;
+  const overdue = due && due < today;
+  const isToday = due && due >= today && due < today + 86400000;
+  const label = !due ? '未定日期' : overdue ? '已逾期' : isToday ? '今天截止' : dueText(due);
+  return (
+    <div className="tdy-task" style={{ '--qt-color': q.color }}>
+      <button
+        className="qt-check"
+        type="button"
+        role="checkbox"
+        aria-checked="false"
+        aria-label="标记为完成"
+        onClick={() => onDone(task)}
+      />
+      <div className="qt-main">
+        <div className="qt-title tdy-task-title" onClick={() => onOpen(task)} title="去四象限里处理">
+          {task.title}
+        </div>
+        <div className="tdy-task-meta">
+          <span className="tdy-dot" style={{ background: q.color }} />
+          {q.name}
+          <span className="tdy-sep">·</span>
+          {overdue ? (
+            <>
+              <span className="tdy-overdue">已逾期</span>
+              <span className="tdy-sep">·</span>
+              {dueText(due)}
+            </>
+          ) : (
+            <span>{label}</span>
+          )}
+          {task.note ? (<><span className="tdy-sep">·</span>{task.note}</>) : null}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function Stat({ num, label, sub, tone }) {
+  return (
+    <div className={`tdy-stat${tone ? ` ${tone}` : ''}`}>
+      <div className="tdy-stat-num">{num}</div>
+      <div className="tdy-stat-label">{label}</div>
+      {sub ? <div className="tdy-stat-sub">{sub}</div> : null}
+    </div>
+  );
+}
+
+function TodayPage() {
+  const today = todayStr();
+  const [me, setMe] = useState(null);
+  const [meetings, setMeetings] = useState([]);
+  const [tasks, setTasks] = useState([]);
+  const [templates, setTemplates] = useState([]);
+  const [now, setNow] = useState(Date.now());
+  const [loading, setLoading] = useState(true);
+  const [failed, setFailed] = useState('');
+  const [busyTpl, setBusyTpl] = useState(0);
+  const [suggest, setSuggest] = useState(null);
+
+  function load() {
+    setLoading(true);
+    setFailed('');
+    Promise.all([
+      api(`/reservations/grid?date=${today}`).then((d) => d.myReservations || []),
+      api('/quadrant/tasks').then((d) => d.items || []),
+      api('/templates').then((d) => d.items || []).catch(() => []),
+      api('/auth/me').then((d) => d.user).catch(() => null),
+    ])
+      .then(([mine, allTasks, tpls, user]) => {
+        setMeetings(mine.filter((r) => r.date === today && r.status !== 'cancelled'));
+        setTasks(allTasks.filter((t) => !t.done));
+        setTemplates(tpls);
+        setMe(user);
+      })
+      .catch((err) => setFailed(err.message))
+      .finally(() => setLoading(false));
+  }
+
+  useEffect(() => {
+    load();
+    const timer = setInterval(() => setNow(Date.now()), 60000);
+    return () => clearInterval(timer);
+  }, []);
+
+  async function completeTask(task) {
+    try {
+      await api(`/quadrant/tasks/${task.id}`, { method: 'PATCH', body: { progress: 100 } });
+      setTasks((list) => list.filter((t) => t.id !== task.id));
+      toast(`已完成「${task.title}」`, 'success');
+    } catch (err) {
+      toast(err.message, 'error');
+    }
+  }
+
+  function goBook() {
+    location.hash = '#/book';
+  }
+
+  function goQuadrant() {
+    location.hash = '#/quadrant';
+  }
+
+  async function bookTemplate(tpl, date) {
+    setBusyTpl(tpl.id);
+    try {
+      const d = await api(`/templates/${tpl.id}/book`, {
+        method: 'POST',
+        body: date ? { date } : {},
+      });
+      setSuggest(null);
+      toast(d.message, d.reservation && d.reservation.status === 'waitlist' ? 'warn' : 'success');
+      load();
+    } catch (err) {
+      if (err.code === 'CONFLICT' && err.extra && err.extra.suggestDate) {
+        setSuggest({ tplId: tpl.id, date: err.extra.suggestDate });
+        toast(`${err.message}`, 'warn');
+      } else {
+        toast(err.message, 'error');
+      }
+    } finally {
+      setBusyTpl(0);
+    }
+  }
+
+  const sortedMeetings = meetings.slice().sort((a, b) => a.startAt - b.startAt);
+  const confirmed = sortedMeetings.filter((m) => m.status === 'confirmed');
+  const waiting = sortedMeetings.filter((m) => m.status === 'waitlist');
+  const current = confirmed.find((m) => m.startAt <= now && m.endAt > now);
+  const next = confirmed.find((m) => m.startAt > now);
+  const todayStart = dayStartOf(today);
+  const sortedTasks = tasks
+    .filter((t) => t.dueAt && Number(t.dueAt) < todayStart + 86400000)
+    .sort((a, b) => {
+      const aOver = Number(a.dueAt) < todayStart ? 0 : 1;
+      const bOver = Number(b.dueAt) < todayStart ? 0 : 1;
+      if (aOver !== bOver) return aOver - bOver;
+      if (a.quadrant !== b.quadrant) return a.quadrant - b.quadrant;
+      return Number(a.dueAt) - Number(b.dueAt);
+    });
+  const upcoming = tasks
+    .filter((t) => t.dueAt && Number(t.dueAt) >= todayStart + 86400000
+      && Number(t.dueAt) < todayStart + 7 * 86400000)
+    .sort((a, b) => Number(a.dueAt) - Number(b.dueAt))
+    .slice(0, 4);
+
+  return (
+    <div className="tdy">
+      <header className="page-head">
+        <div>
+          <h1>我的今天</h1>
+          <div className="sub">
+            {dateText(today)} · {greeting()}，{me ? me.name : '你好'}。今天有 {confirmed.length} 场会
+            {(sortedTasks.length || upcoming.length) ? `、${sortedTasks.length} 项要到期的事`
+              : ''}{sortedTasks.length && upcoming.length ? `，本周还有 ${upcoming.length} 项` : ''}{upcoming.length && !sortedTasks.length ? `、本周有 ${upcoming.length} 项要到期的事` : ''}。
+          </div>
+        </div>
+        <div className="head-actions">
+          <button className="btn" type="button" onClick={goQuadrant}>四象限</button>
+          <button className="btn btn-primary" type="button" onClick={goBook}>去预订</button>
+        </div>
+      </header>
+
+      {failed ? <div className="empty"><strong>加载失败</strong><span>{failed}</span></div> : null}
+
+      {loading ? (
+        <div className="empty">正在汇总今天…</div>
+      ) : (
+        <>
+          <div className="tdy-stats">
+            <Stat num={confirmed.length} label="今日会议" sub={current ? '有一场正在进行' : next ? `下一场 ${next.startTime} · ${next.roomName}` : '今天没有会了'} />
+            <Stat num={sortedTasks.length} label="今日到期的事" sub={sortedTasks.some((t) => Number(t.dueAt) < todayStart) ? '含已逾期，优先处理'
+              : upcoming.length ? `本周稍后还有 ${upcoming.length} 项`
+                : tasks.length ? `另有 ${Math.max(0, tasks.length - sortedTasks.length)} 项没定日期`
+                  : '今天没有到期任务'} tone={sortedTasks.length ? 'is-warn' : ''} />
+            <Stat num={waiting.length} label="候补中的会" sub={waiting.length ? '等有人取消才能转正' : '没有被占满的预订'} />
+            <Stat num={templates.length} label="常用例会" sub={templates.length ? '可一键订下一次' : '在预订页把常用会议存为例会'} />
+          </div>
+
+          <div className="tdy-grid">
+            <section className="card">
+              <div className="card-head">
+                <div>
+                  <div className="card-title">今天的会</div>
+                  <div className="card-sub">按时间排序，灰色为已结束</div>
+                </div>
+                <button className="btn btn-sm" type="button" onClick={goBook}>查看时间轴</button>
+              </div>
+              {sortedMeetings.length === 0 ? (
+                <div className="empty">
+                  <strong>今天没有预订</strong>
+                  <span>要开会就去预订，或者点右上角「去预订」</span>
+                </div>
+              ) : (
+                <div className="agenda">
+                  {sortedMeetings.map((item) => {
+                    const state = meetingState(item, now);
+                    const badge = state === 'now'
+                      ? <span className="badge badge-teal">进行中</span>
+                      : state === 'wait'
+                        ? <span className="badge badge-amber">候补第 {item.queuePosition} 位</span>
+                        : state === 'past'
+                          ? <span className="badge badge-gray">已结束</span>
+                          : <span className="badge badge-blue">待开始</span>;
+                    return (
+                      <div
+                        key={item.id}
+                        className={`agenda-item${state === 'now' ? ' is-now' : ''}${state === 'past' ? ' is-past' : ''}`}
+                      >
+                        <div className="agenda-time">
+                          <div className="agenda-range">{item.startTime}–{item.endTime}</div>
+                          <div className="agenda-hint">
+                            {state === 'now' ? '进行中'
+                              : state === 'past' ? endHint(item, now)
+                                : state === 'wait' ? '候补'
+                                  : meetHint(item, now)}
+                          </div>
+                        </div>
+                        <div className="agenda-main">
+                          <div className="agenda-title" title={item.title}>{item.title}</div>
+                          <div className="agenda-meta">
+                            {item.roomName}{item.roomLocation ? ` · ${item.roomLocation}` : ''}
+                            {item.attendees ? ` · ${item.attendees} 人` : ''}
+                          </div>
+                        </div>
+                        {badge}
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </section>
+
+            <div className="tdy-side">
+              <section className="card">
+                <div className="card-head">
+                  <div>
+                    <div className="card-title">今天要到期的事</div>
+                    <div className="card-sub">来自四象限，勾选即完成</div>
+                  </div>
+                  <button className="btn btn-sm" type="button" onClick={goQuadrant}>全部任务</button>
+                </div>
+                {sortedTasks.length === 0 ? (
+                  <div className="empty">
+                    <strong>今天没有到期任务</strong>
+                    <span>{tasks.length ? `还有 ${tasks.length} 项没定截止日期，在四象限里补充` : '可以在四象限里记新的事'}</span>
+                  </div>
+                ) : (
+                  <div className="tdy-tasks">
+                    {sortedTasks.map((task) => (
+                      <TaskRow key={task.id} task={task} onDone={completeTask} onOpen={goQuadrant} />
+                    ))}
+                  </div>
+                )}
+              </section>
+
+              {upcoming.length ? (
+                <section className="card">
+                  <div className="card-head">
+                    <div>
+                      <div className="card-title">接下来几天</div>
+                      <div className="card-sub">本周内到期，提前排时间</div>
+                    </div>
+                    <button className="btn btn-sm" type="button" onClick={goQuadrant}>全部任务</button>
+                  </div>
+                  <div className="tdy-tasks">
+                    {upcoming.map((task) => (
+                      <TaskRow key={task.id} task={task} onDone={completeTask} onOpen={goQuadrant} />
+                    ))}
+                  </div>
+                </section>
+              ) : null}
+            </div>
+          </div>
+
+          {templates.length ? (
+          <section className="card tdy-tpl">
+            <div className="card-head">
+              <div>
+                <div className="card-title">常用例会</div>
+                <div className="card-sub">点一下就把下一次订好，不用再选房间和时间</div>
+              </div>
+              <button className="btn btn-sm" type="button" onClick={goBook}>在预订页管理</button>
+            </div>
+            {templates.length === 0 ? (
+              <div className="empty">
+                <strong>还没有常用例会</strong>
+                <span>在预订页的「我的预订」里，把固定会议存成例会模板</span>
+              </div>
+            ) : (
+              <div className="tdy-tpl-list">
+                {templates.map((tpl) => (
+                  <div className="tdy-tpl-item" key={tpl.id}>
+                    <div className="tdy-tpl-main">
+                      <div className="tdy-tpl-title">{tpl.title}</div>
+                      <div className="tdy-tpl-meta">
+                        每{tpl.weekdayText} {tpl.startTime}–{tpl.endTime}
+                        <span className="tdy-sep">·</span>{tpl.roomName}
+                        {tpl.attendees ? ` · ${tpl.attendees} 人` : ''}
+                      </div>
+                    </div>
+                    {suggest && suggest.tplId === tpl.id ? (
+                      <button
+                        className="btn btn-sm"
+                        type="button"
+                        disabled={busyTpl === tpl.id}
+                        onClick={() => bookTemplate(tpl, suggest.date)}
+                      >
+                        改订 {suggest.date.slice(5)}
+                      </button>
+                    ) : null}
+                    <button
+                      className="btn btn-sm btn-primary"
+                      type="button"
+                      disabled={busyTpl === tpl.id}
+                      onClick={() => bookTemplate(tpl)}
+                    >
+                      {busyTpl === tpl.id ? '预订中…' : '订下一次'}
+                    </button>
+                  </div>
+                ))}
+              </div>
+            )}
+          </section>
+          ) : null}
+
+        </>
+      )}
+    </div>
+  );
+}
+
+let reactRoot = null;
+
+export function mount(el) {
+  reactRoot = createRoot(el);
+  reactRoot.render(<TodayPage />);
+}
+
+export function unmount() {
+  if (reactRoot) {
+    reactRoot.unmount();
+    reactRoot = null;
+  }
+}

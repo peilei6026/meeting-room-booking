@@ -77,7 +77,7 @@ export function defaultAuditFilters() {
 export const can = (user, perm) => Boolean(user && Array.isArray(user.permissions) && user.permissions.includes(perm));
 
 export const MODULE_LABELS = {
-  auth: '登录认证', room: '会议室', reservation: '预订',
+  auth: '登录认证', room: '会议室', reservation: '预订', template: '例会模板',
   user: '用户', role: '角色', audit: '审计', settings: '系统设置',
 };
 

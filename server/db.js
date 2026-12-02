@@ -149,6 +149,22 @@ CREATE TABLE IF NOT EXISTS quadrant_tasks (
   completed_at INTEGER
 );
 CREATE INDEX IF NOT EXISTS idx_quadrant_user ON quadrant_tasks(user_id, quadrant, sort_order);
+
+CREATE TABLE IF NOT EXISTS meeting_templates (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  title TEXT NOT NULL,
+  room_id INTEGER NOT NULL REFERENCES rooms(id) ON DELETE CASCADE,
+  attendees INTEGER NOT NULL DEFAULT 0,
+  weekday INTEGER NOT NULL,
+  start_time TEXT NOT NULL,
+  end_time TEXT NOT NULL,
+  note TEXT NOT NULL DEFAULT '',
+  active INTEGER NOT NULL DEFAULT 1,
+  created_at INTEGER NOT NULL,
+  updated_at INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_template_user ON meeting_templates(user_id, weekday);
 `);
 
 // 兼容历史库：补上手机号 / 密码列（老库只有 open_id）

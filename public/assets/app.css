@@ -1,20 +1,20 @@
 :root {
-  --bg: #f6f7fb;
+  --bg: #f8f9fb;
   --surface: #ffffff;
-  --ink: #0f172a;
-  --ink-2: #334155;
-  --muted: #6b7280;
-  --line: #e5e7eb;
-  --line-soft: #f1f5f9;
+  --ink: #101828;
+  --ink-2: #344054;
+  --muted: #667085;
+  --line: #e4e7ec;
+  --line-soft: #f2f4f7;
   --primary: #0f766e;
   --primary-strong: #0b5f59;
   --primary-soft: #ccfbf1;
   --accent: #f59e0b;
   --danger: #dc2626;
   --danger-soft: #fee2e2;
-  --radius: 14px;
-  --shadow-sm: 0 1px 2px rgba(16, 24, 40, 0.06);
-  --shadow-md: 0 10px 30px rgba(16, 24, 40, 0.1);
+  --radius: 12px;
+  --shadow-sm: 0 1px 2px rgba(16, 24, 40, 0.04), 0 1px 3px rgba(16, 24, 40, 0.03);
+  --shadow-md: 0 6px 16px -6px rgba(16, 24, 40, 0.12), 0 2px 6px -2px rgba(16, 24, 40, 0.06);
   --font: -apple-system, BlinkMacSystemFont, "PingFang SC", "Segoe UI", Roboto,
     "Helvetica Neue", Arial, "Microsoft YaHei", sans-serif;
 }
@@ -211,7 +211,7 @@ p {
   width: 100%;
   max-width: 1360px;
   margin: 0 auto;
-  padding: 26px 24px 64px;
+  padding: 28px 24px 72px;
   flex: 1;
 }
 
@@ -220,20 +220,22 @@ p {
   align-items: flex-end;
   justify-content: space-between;
   gap: 16px;
-  margin-bottom: 18px;
+  margin-bottom: 20px;
   flex-wrap: wrap;
 }
 
 h1 {
   font-size: 22px;
   font-weight: 680;
-  letter-spacing: -0.02em;
+  letter-spacing: -0.025em;
+  line-height: 1.25;
 }
 
 .sub {
   color: var(--muted);
-  font-size: 13px;
-  margin-top: 5px;
+  font-size: 13.5px;
+  line-height: 1.5;
+  margin-top: 6px;
 }
 
 .head-actions {
@@ -250,8 +252,8 @@ h1 {
   justify-content: center;
   gap: 6px;
   border: 1px solid var(--line);
-  border-radius: 10px;
-  padding: 9px 15px;
+  border-radius: 9px;
+  padding: 8px 14px;
   font-size: 13.5px;
   font-weight: 600;
   cursor: pointer;
@@ -273,7 +275,7 @@ h1 {
   background: var(--primary);
   color: #fff;
   border-color: var(--primary);
-  box-shadow: 0 6px 14px rgba(15, 118, 110, 0.22);
+  box-shadow: 0 4px 10px rgba(15, 118, 110, 0.18);
 }
 
 .btn-primary:hover {
@@ -325,7 +327,7 @@ h1 {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 15px 18px;
+  padding: 16px 18px;
   border-bottom: 1px solid var(--line-soft);
   gap: 12px;
   flex-wrap: wrap;
@@ -337,7 +339,7 @@ h1 {
 }
 
 .card-sub {
-  font-size: 12px;
+  font-size: 12.5px;
   color: var(--muted);
   margin-top: 3px;
 }
@@ -498,16 +500,16 @@ select.input {
 table.data {
   width: 100%;
   border-collapse: collapse;
-  font-size: 13px;
+  font-size: 13.5px;
+  font-variant-numeric: tabular-nums;
 }
 
 table.data th {
   text-align: left;
-  font-size: 11.5px;
-  letter-spacing: 0.03em;
+  font-size: 12px;
+  letter-spacing: 0.02em;
   color: var(--muted);
-  text-transform: uppercase;
-  padding: 12px 14px;
+  padding: 11px 14px;
   border-bottom: 1px solid var(--line);
   white-space: nowrap;
   background: #fbfcfd;
@@ -516,7 +518,7 @@ table.data th {
 }
 
 table.data td {
-  padding: 12px 14px;
+  padding: 11px 14px;
   border-bottom: 1px solid var(--line-soft);
   vertical-align: middle;
 }
@@ -535,7 +537,7 @@ table.data tbody tr:hover td {
 }
 
 .cell-sub {
-  font-size: 11.5px;
+  font-size: 12px;
   color: var(--muted);
   margin-top: 2px;
 }
@@ -547,7 +549,7 @@ table.data tbody tr:hover td {
 }
 
 .empty {
-  padding: 42px 20px;
+  padding: 48px 20px;
   text-align: center;
   color: var(--muted);
   font-size: 13px;
@@ -557,7 +559,14 @@ table.data tbody tr:hover td {
   display: block;
   color: var(--ink-2);
   font-size: 14px;
-  margin-bottom: 4px;
+  margin-bottom: 5px;
+}
+
+.empty span {
+  display: block;
+  max-width: 420px;
+  margin: 0 auto;
+  line-height: 1.65;
 }
 
 /* ---------- 日期导航 ---------- */
@@ -696,14 +705,14 @@ table.data tbody tr:hover td {
 }
 
 .room-loc {
-  font-size: 11.5px;
+  font-size: 12px;
   color: var(--muted);
   margin-top: 3px;
 }
 
 .room-eq {
-  font-size: 11px;
-  color: #94a3b8;
+  font-size: 11.5px;
+  color: #98a2b3;
   margin-top: 3px;
   white-space: nowrap;
   overflow: hidden;
@@ -758,7 +767,7 @@ table.data tbody tr:hover td {
   border-radius: 7px;
   padding: 3px 7px;
   overflow: hidden;
-  font-size: 11px;
+  font-size: 11.5px;
   line-height: 1.25;
   cursor: pointer;
   display: flex;
@@ -1430,8 +1439,8 @@ table.data tbody tr:hover td {
 /* ---------- Toast ---------- */
 .toast-root {
   position: fixed;
-  top: 20px;
-  right: 20px;
+  bottom: 24px;
+  right: 24px;
   z-index: 120;
   display: flex;
   flex-direction: column;
@@ -2440,3 +2449,195 @@ textarea:focus {
 .role-grid { grid-auto-rows: 1fr; }
 .role-card { display: flex; flex-direction: column; }
 .role-card .role-foot { margin-top: auto; }
+
+/* ---------- 微应用：我的今天 ---------- */
+.tdy-stats {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+  margin-bottom: 16px;
+}
+.tdy-stat {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 13px 16px 14px;
+  box-shadow: var(--shadow-sm);
+}
+.tdy-stat.is-warn {
+  border-color: #fde68a;
+  background: linear-gradient(180deg, #fffbeb, #ffffff 70%);
+}
+.tdy-stat-num {
+  font-size: 23px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  line-height: 1.2;
+}
+.tdy-stat-label {
+  font-size: 12.5px;
+  color: var(--ink-2);
+  font-weight: 600;
+  margin-top: 3px;
+}
+.tdy-stat-sub {
+  font-size: 11.5px;
+  color: var(--muted);
+  margin-top: 4px;
+  line-height: 1.4;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.tdy-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr);
+  gap: 16px;
+  align-items: start;
+}
+.agenda-item {
+  display: flex;
+  gap: 12px;
+  align-items: flex-start;
+  padding: 11px 18px;
+  border-bottom: 1px solid var(--line-soft);
+}
+.agenda-item:last-child {
+  border-bottom: none;
+}
+.agenda-item.is-now {
+  background: #f0fdfa;
+  box-shadow: inset 3px 0 0 var(--primary);
+}
+.agenda-item.is-past {
+  opacity: 0.55;
+}
+.agenda-time {
+  flex: 0 0 88px;
+  font-variant-numeric: tabular-nums;
+}
+.agenda-range {
+  font-weight: 650;
+  font-size: 13px;
+  letter-spacing: -0.01em;
+}
+.agenda-hint {
+  font-size: 11px;
+  color: var(--muted);
+  margin-top: 3px;
+}
+.agenda-main {
+  flex: 1;
+  min-width: 0;
+}
+.agenda-title {
+  font-size: 13.5px;
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.agenda-meta {
+  font-size: 11.5px;
+  color: var(--muted);
+  margin-top: 3px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.tdy-tasks {
+  padding: 2px 0;
+}
+.tdy-task {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+  padding: 10px 18px;
+  border-bottom: 1px solid var(--line-soft);
+}
+.tdy-task:last-child {
+  border-bottom: none;
+}
+.tdy-task .qt-check {
+  margin-top: 2px;
+}
+.tdy-task-title {
+  cursor: pointer;
+}
+.tdy-task-title:hover {
+  color: var(--primary);
+}
+.tdy-task-meta {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  flex-wrap: wrap;
+  font-size: 11.5px;
+  color: var(--muted);
+  margin-top: 4px;
+}
+.tdy-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  display: inline-block;
+}
+.tdy-sep {
+  color: #cbd5e1;
+}
+.tdy-overdue {
+  color: var(--danger);
+  font-weight: 600;
+}
+.tdy-tpl {
+  margin-top: 16px;
+}
+.tdy-tpl-list {
+  display: flex;
+  flex-direction: column;
+}
+.tdy-tpl-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 11px 18px;
+  border-bottom: 1px solid var(--line-soft);
+}
+.tdy-tpl-item:last-child {
+  border-bottom: none;
+}
+.tdy-tpl-main {
+  flex: 1;
+  min-width: 0;
+}
+.tdy-tpl-title {
+  font-size: 13.5px;
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.tdy-tpl-meta {
+  font-size: 11.5px;
+  color: var(--muted);
+  margin-top: 3px;
+}
+@media (max-width: 1080px) {
+  .tdy-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .tdy-grid { grid-template-columns: minmax(0, 1fr); }
+}
+
+.chip.is-on {
+  border-style: solid;
+  border-color: var(--primary);
+  background: var(--primary-soft);
+  color: var(--primary-strong);
+  font-weight: 600;
+}
+
+.tdy-side {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  min-width: 0;
+}

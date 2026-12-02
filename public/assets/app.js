@@ -403,7 +403,7 @@
 
   // ---------- 主框架 ----------
   function navItems() {
-    const items = [{ key: 'book', label: '预订' }, { key: 'quadrant', label: '四象限' }];
+    const items = [{ key: 'today', label: '今天' }, { key: 'book', label: '预订' }, { key: 'quadrant', label: '四象限' }];
     if (can('room:read') || can('room:create') || can('room:update')) items.push({ key: 'rooms', label: '会议室' });
     if (can('user:read')) items.push({ key: 'users', label: '用户' });
     if (can('role:read')) items.push({ key: 'roles', label: '角色' });
@@ -449,11 +449,12 @@
 
   function currentRoute() {
     const hash = location.hash.replace(/^#\/?/, '');
-    return hash || 'book';
+    return hash || 'today';
   }
 
   // ---------- 前端微应用（独立构建、按需加载、互不影响） ----------
   const MF_APPS = {
+    today: { file: 'today.js', global: 'MFTODAY' },
     quadrant: { file: 'quadrant.js', global: 'MFQUADRANT' },
     book: { file: 'book.js', global: 'MFBOOK' },
     rooms: { file: 'rooms.js', global: 'MFROOMS' },
@@ -518,7 +519,8 @@
       mfState.app = null;
       mfState.name = null;
       toast('新版页面加载失败，已回退旧界面', 'error');
-      if (name === 'quadrant') renderQuadrant();
+      if (name === 'today') { location.hash = '#/book'; }
+      else if (name === 'quadrant') renderQuadrant();
       else if (name === 'book') renderBook();
       else if (name === 'rooms') renderRooms();
       else if (name === 'users') renderUsers();
@@ -533,8 +535,8 @@
     const allowed = items.map((i) => i.key);
     let route = currentRoute();
     if (!allowed.includes(route)) {
-      route = 'book';
-      location.hash = '#/book';
+      route = 'today';
+      location.hash = '#/today';
       return;
     }
     state.route = route;
@@ -1178,7 +1180,7 @@
     return `
       <div class="page-head">
         <div>
-          <h1>星河工作台</h1>
+          <h1>会议室预订</h1>
           <p class="sub">${esc(dateLabel(data.date))} · 点击时间轴空白处快速预订</p>
         </div>
         <div class="head-actions">
@@ -2070,7 +2072,7 @@
 
   // ---------- 审计 ----------
   const MODULE_LABELS = {
-    auth: '登录认证', room: '会议室', reservation: '预订',
+    auth: '登录认证', room: '会议室', reservation: '预订', template: '例会模板',
     user: '用户', role: '角色', audit: '审计', settings: '系统设置',
   };
   const ACTION_LABELS = {

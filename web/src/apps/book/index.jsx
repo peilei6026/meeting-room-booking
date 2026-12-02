@@ -219,10 +219,12 @@ function BookingModal({ data, opts, onClose, onDone }) {
   );
 }
 
-function DetailModal({ item, me, onClose, onEdit, onCancel }) {
+function DetailModal({ item, me, onClose, onEdit, onCancel, onTask, onTemplate }) {
   const own = me && item.userId === me.id;
   const editable = item.status !== 'cancelled' && (own || can(me, 'reservation:update'));
   const cancelable = item.status !== 'cancelled' && (own || can(me, 'reservation:delete'));
+  const canTask = item.status === 'confirmed' && can(me, 'reservation:create');
+  const canTemplate = item.status === 'confirmed' && own && can(me, 'reservation:create');
 
   return (
     <Modal onClose={onClose}>
@@ -251,9 +253,152 @@ function DetailModal({ item, me, onClose, onEdit, onCancel }) {
       </div>
       <div className="modal-foot">
         <button className="btn" type="button" onClick={onClose}>关闭</button>
+        {canTask ? <button className="btn" type="button" onClick={() => onTask(item)}>生成待办</button> : null}
+        {canTemplate ? <button className="btn" type="button" onClick={() => onTemplate(item)}>存为例会</button> : null}
         {editable ? <button className="btn" type="button" onClick={() => onEdit(item)}>修改</button> : null}
         {cancelable ? <button className="btn btn-danger" type="button" onClick={() => onCancel(item)}>取消预订</button> : null}
       </div>
+    </Modal>
+  );
+}
+
+const TASK_QUADRANTS = [
+  { id: 1, label: '重要且紧急 · 立刻做' },
+  { id: 2, label: '重要不紧急 · 排进日程' },
+  { id: 3, label: '紧急不重要 · 快速处理' },
+  { id: 4, label: '不重要不紧急 · 尽量少做' },
+];
+
+/** 会议 → 四象限待办 */
+function TaskModal({ item, onClose, onDone }) {
+  const [title, setTitle] = useState(item.title);
+  const [quadrant, setQuadrant] = useState(2);
+  const [dueDate, setDueDate] = useState(addDays(item.date, 7));
+  const [note, setNote] = useState(`会议：${item.date} ${item.startTime}–${item.endTime} · ${item.roomName}${item.roomLocation ? ` ${item.roomLocation}` : ''}`);
+  const [busy, setBusy] = useState(false);
+
+  async function submit(e) {
+    e.preventDefault();
+    if (!title.trim()) { toast('请填写任务内容', 'warn'); return; }
+    setBusy(true);
+    try {
+      const dueAt = dueDate ? new Date(`${dueDate}T12:00:00+08:00`).getTime() : null;
+      await api('/quadrant/tasks', {
+        method: 'POST',
+        body: { title: title.trim(), note: note.trim(), quadrant: Number(quadrant), dueAt },
+      });
+      toast('已生成待办，可在四象限里跟进', 'success');
+      onDone();
+    } catch (err) {
+      toast(err.message, 'error');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <Modal onClose={onClose}>
+      <form onSubmit={submit}>
+        <div className="modal-head">
+          <div className="modal-title">会议结论转待办</div>
+          <button className="modal-close" type="button" onClick={onClose}>×</button>
+        </div>
+        <div className="modal-body">
+          <div className="field">
+            <label>任务内容</label>
+            <input className="input" maxLength={80} value={title} onChange={(e) => setTitle(e.target.value)} autoFocus />
+          </div>
+          <div className="field" style={{ marginTop: 12 }}>
+            <label>放到四象限</label>
+            <select className="input" value={quadrant} onChange={(e) => setQuadrant(e.target.value)}>
+              {TASK_QUADRANTS.map((q) => <option key={q.id} value={q.id}>{q.label}</option>)}
+            </select>
+          </div>
+          <div className="field" style={{ marginTop: 12 }}>
+            <label>截止日期</label>
+            <input className="input" type="date" value={dueDate} onChange={(e) => setDueDate(e.target.value)} />
+            <div className="card-sub">默认按会议后一周，可清空表示不定日期</div>
+          </div>
+          <div className="field" style={{ marginTop: 12 }}>
+            <label>备注</label>
+            <textarea className="input" rows={3} maxLength={400} value={note} onChange={(e) => setNote(e.target.value)} />
+          </div>
+        </div>
+        <div className="modal-foot">
+          <button className="btn" type="button" onClick={onClose}>取消</button>
+          <button className="btn btn-primary" type="submit" disabled={busy}>生成待办</button>
+        </div>
+      </form>
+    </Modal>
+  );
+}
+
+/** 会议 → 每周例会模板 */
+function TemplateModal({ item, onClose, onDone }) {
+  const [weekday, setWeekday] = useState(new Date(`${item.date}T00:00:00+08:00`).getUTCDay());
+  const [busy, setBusy] = useState(false);
+
+  async function submit(e) {
+    e.preventDefault();
+    setBusy(true);
+    try {
+      await api('/templates', {
+        method: 'POST',
+        body: {
+          title: item.title,
+          roomId: item.roomId,
+          attendees: item.attendees,
+          weekday: Number(weekday),
+          startTime: item.startTime,
+          endTime: item.endTime,
+          note: item.note || '',
+        },
+      });
+      toast(`已存为例会：每${WEEKDAYS[weekday]} ${item.startTime}–${item.endTime}`, 'success');
+      onDone();
+    } catch (err) {
+      toast(err.message, 'error');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <Modal onClose={onClose}>
+      <form onSubmit={submit}>
+        <div className="modal-head">
+          <div className="modal-title">存为常用例会</div>
+          <button className="modal-close" type="button" onClick={onClose}>×</button>
+        </div>
+        <div className="modal-body">
+          <dl className="detail-list">
+            <dt>会议主题</dt><dd>{item.title}</dd>
+            <dt>固定时间</dt><dd>{item.startTime}–{item.endTime}</dd>
+            <dt>会议室</dt><dd>{item.roomName}{item.roomLocation ? ` · ${item.roomLocation}` : ''}</dd>
+            {item.attendees ? (<><dt>参会人数</dt><dd>{item.attendees} 人</dd></>) : null}
+          </dl>
+          <div className="field" style={{ marginTop: 14 }}>
+            <label>每周哪一天</label>
+            <div className="chip-row">
+              {WEEKDAYS.map((label, idx) => (
+                <button
+                  key={label}
+                  type="button"
+                  className={`chip${Number(weekday) === idx ? ' is-on' : ''}`}
+                  onClick={() => setWeekday(idx)}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+            <div className="card-sub">存好后在「常用例会」里点一下，就能把下一次订好</div>
+          </div>
+        </div>
+        <div className="modal-foot">
+          <button className="btn" type="button" onClick={onClose}>取消</button>
+          <button className="btn btn-primary" type="submit" disabled={busy}>存为例会</button>
+        </div>
+      </form>
     </Modal>
   );
 }
@@ -292,12 +437,54 @@ function BookingPage() {
   const [detail, setDetail] = useState(null);
   const [cancelTarget, setCancelTarget] = useState(null);
   const [busy, setBusy] = useState(false);
+  const [taskSource, setTaskSource] = useState(null);
+  const [tplSource, setTplSource] = useState(null);
+  const [templates, setTemplates] = useState([]);
+  const [busyTpl, setBusyTpl] = useState(0);
+  const [tplSuggest, setTplSuggest] = useState(null);
 
   useEffect(() => {
     let alive = true;
     api('/auth/me').then((d) => { if (alive) setMe(d.user); }).catch(() => {});
+    loadTemplates();
     return () => { alive = false; };
   }, []);
+
+  function loadTemplates() {
+    api('/templates')
+      .then((d) => setTemplates(d.items || []))
+      .catch(() => {});
+  }
+
+  async function bookTemplate(tpl, date) {
+    setBusyTpl(tpl.id);
+    try {
+      const d = await api(`/templates/${tpl.id}/book`, { method: 'POST', body: date ? { date } : {} });
+      setTplSuggest(null);
+      toast(d.message, d.reservation && d.reservation.status === 'waitlist' ? 'warn' : 'success');
+      reload();
+    } catch (err) {
+      if (err.code === 'CONFLICT' && err.extra && err.extra.suggestDate) {
+        setTplSuggest({ tplId: tpl.id, date: err.extra.suggestDate });
+        toast(err.message, 'warn');
+      } else {
+        toast(err.message, 'error');
+      }
+    } finally {
+      setBusyTpl(0);
+    }
+  }
+
+  async function removeTemplate(tpl) {
+    if (!window.confirm(`删除例会「${tpl.title}」？`)) return;
+    try {
+      await api(`/templates/${tpl.id}`, { method: 'DELETE' });
+      toast('已删除例会', 'success');
+      loadTemplates();
+    } catch (err) {
+      toast(err.message, 'error');
+    }
+  }
 
   useEffect(() => {
     let alive = true;
@@ -390,7 +577,7 @@ function BookingPage() {
     <>
       <div className="page-head">
         <div>
-          <h1>星河工作台</h1>
+          <h1>会议室预订</h1>
           <p className="sub">{dateLabel(grid.date)} · 点击时间轴空白处快速预订</p>
         </div>
         <div className="head-actions">
@@ -502,6 +689,58 @@ function BookingPage() {
         </div>
       </div>
 
+      {templates.length ? (
+      <div className="card mine-card">
+        <div className="card-head">
+          <div>
+            <div className="card-title">常用例会</div>
+            <div className="card-sub">点一下就能把下一次订好，不用重选房间和时间</div>
+          </div>
+          <span className="badge badge-gray">{templates.length} 个</span>
+        </div>
+        <div className="mine-list">
+          {templates.length ? templates.map((tpl) => (
+            <div className="mine-item" key={tpl.id}>
+              <div className="mine-time">每{tpl.weekdayText}<br />{tpl.startTime}–{tpl.endTime}</div>
+              <div className="mine-main">
+                <div className="mine-title">{tpl.title}</div>
+                <div className="mine-sub">
+                  {tpl.roomName}{tpl.roomLocation ? ` · ${tpl.roomLocation}` : ''}{tpl.attendees ? ` · ${tpl.attendees} 人` : ''}
+                </div>
+              </div>
+              {tplSuggest && tplSuggest.tplId === tpl.id ? (
+                <button
+                  className="btn btn-sm"
+                  type="button"
+                  disabled={busyTpl === tpl.id}
+                  onClick={() => bookTemplate(tpl, tplSuggest.date)}
+                >
+                  改订 {tplSuggest.date.slice(5)}
+                </button>
+              ) : (
+                <button
+                  className="btn btn-sm btn-primary"
+                  type="button"
+                  disabled={busyTpl === tpl.id}
+                  onClick={() => bookTemplate(tpl)}
+                >
+                  {busyTpl === tpl.id ? '预订中…' : '订下一次'}
+                </button>
+              )}
+              <div className="row-actions">
+                <button className="btn btn-sm btn-ghost" type="button" onClick={() => removeTemplate(tpl)}>删除</button>
+              </div>
+            </div>
+          )) : (
+            <div className="empty">
+              <strong>还没有常用例会</strong>
+              打开预订详情点「存为例会」，每周固定的会就能一键复订
+            </div>
+          )}
+        </div>
+      </div>
+      ) : null}
+
       <div className="card mine-card">
         <div className="card-head">
           <div>
@@ -562,6 +801,26 @@ function BookingPage() {
             setDetail(null);
             setCancelTarget(item);
           }}
+          onTask={(item) => {
+            setDetail(null);
+            setTaskSource(item);
+          }}
+          onTemplate={(item) => {
+            setDetail(null);
+            setTplSource(item);
+          }}
+        />
+      ) : null}
+
+      {taskSource ? (
+        <TaskModal item={taskSource} onClose={() => setTaskSource(null)} onDone={() => setTaskSource(null)} />
+      ) : null}
+
+      {tplSource ? (
+        <TemplateModal
+          item={tplSource}
+          onClose={() => setTplSource(null)}
+          onDone={() => { setTplSource(null); loadTemplates(); }}
         />
       ) : null}
 

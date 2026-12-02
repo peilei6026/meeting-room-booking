@@ -37,6 +37,7 @@ app.get(`${config.basePath}/api/health`, (req, res) => {
 app.use(`${config.basePath}/api/auth`, attachUser, require('./routes/auth'));
 app.use(`${config.basePath}/api/rooms`, attachUser, require('./routes/rooms'));
 app.use(`${config.basePath}/api/reservations`, attachUser, require('./routes/reservations'));
+app.use(`${config.basePath}/api/templates`, attachUser, require('./routes/templates'));
 app.use(`${config.basePath}/api/users`, attachUser, require('./routes/users'));
 app.use(`${config.basePath}/api/roles`, attachUser, require('./routes/roles'));
 app.use(`${config.basePath}/api/settings`, attachUser, require('./routes/settings'));

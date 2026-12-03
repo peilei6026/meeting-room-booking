@@ -1,5 +1,5 @@
 import { createRoot } from 'react-dom/client';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { api } from '../../lib/api.js';
 import { toast } from '../../lib/ui.jsx';
 import { can, todayStr, weekdayOf } from '../../lib/format.js';
@@ -84,7 +84,7 @@ function dueText(ts) {
   return `${d.getUTCMonth() + 1} 月 ${d.getUTCDate()} 日`;
 }
 
-function TaskRow({ task, onDone, onOpen }) {
+function TaskRow({ task, onDone, onOpen, picked }) {
   const q = QUADRANTS[task.quadrant] || QUADRANTS[1];
   const today = dayStartOf(todayStr());
   const due = task.dueAt ? Number(task.dueAt) : null;
@@ -92,7 +92,7 @@ function TaskRow({ task, onDone, onOpen }) {
   const isToday = due && due >= today && due < today + 86400000;
   const label = !due ? '未定日期' : overdue ? '已逾期' : isToday ? '今天截止' : dueText(due);
   return (
-    <div className="tdy-task" style={{ '--qt-color': q.color }}>
+    <div className={`tdy-task${picked ? ' is-picked' : ''}`} style={{ '--qt-color': q.color }}>
       <button
         className="qt-check"
         type="button"
@@ -157,6 +157,10 @@ function TodayPage() {
   const [suggest, setSuggest] = useState(null);
   const [signIndex, setSignIndex] = useState(() => Number(today.replace(/-/g, '')) % SIGNS.length);
   const [ach, setAch] = useState(null);
+  const [pomoWeek, setPomoWeek] = useState(null);
+  const [picked, setPicked] = useState(0);
+  const [rolling, setRolling] = useState(false);
+  const rollRef = useRef(null);
 
   function load() {
     setLoading(true);
@@ -192,6 +196,19 @@ function TodayPage() {
     const timer = setInterval(() => setNow(Date.now()), 60000);
     return () => clearInterval(timer);
   }, []);
+
+  useEffect(() => {
+    let alive = true;
+    const pull = () => api('/pomodoro/stats?days=7').then((d) => { if (alive) setPomoWeek(d); }).catch(() => {});
+    pull();
+    document.addEventListener('mrb:pomodoro', pull);
+    return () => {
+      alive = false;
+      document.removeEventListener('mrb:pomodoro', pull);
+    };
+  }, []);
+
+  useEffect(() => () => { if (rollRef.current) clearInterval(rollRef.current); }, []);
 
   useEffect(() => {
     let alive = true;
@@ -252,6 +269,51 @@ function TodayPage() {
     location.hash = '#/quadrant';
   }
 
+  // 选择困难救星：在今天的待办里滚动抽一件，停在随机一项
+  function pickOne() {
+    const pool = sortedTasks;
+    if (!pool.length) {
+      toast('今天没有到期的事，先去日历或四象限记一件', 'warn');
+      return;
+    }
+    if (rollRef.current) clearInterval(rollRef.current);
+    setRolling(true);
+    let ticks = 0;
+    rollRef.current = setInterval(() => {
+      ticks += 1;
+      const item = pool[Math.floor(Math.random() * pool.length)];
+      setPicked(item.id);
+      if (ticks >= 8) {
+        clearInterval(rollRef.current);
+        rollRef.current = null;
+        setRolling(false);
+        toast(`今天就先做「${item.title}」`, 'success');
+      }
+    }, 130);
+  }
+
+  async function copyDigest() {
+    try {
+      await navigator.clipboard.writeText(digestText);
+      toast('本周小结已复制，可以直接粘出去', 'success');
+    } catch (err) {
+      const ta = document.createElement('textarea');
+      ta.value = digestText;
+      ta.setAttribute('readonly', '');
+      ta.style.position = 'fixed';
+      ta.style.opacity = '0';
+      document.body.appendChild(ta);
+      ta.select();
+      try {
+        document.execCommand('copy');
+        toast('本周小结已复制', 'success');
+      } catch (e2) {
+        toast('复制失败，请手动选中文本', 'error');
+      }
+      ta.remove();
+    }
+  }
+
   async function bookTemplate(tpl, date) {
     setBusyTpl(tpl.id);
     try {
@@ -307,6 +369,31 @@ function TodayPage() {
   const busyPeople = busy
     ? (busy.people || []).filter((p) => (busyOnly ? p.busyCount > 0 : true))
     : [];
+
+  // 本周速览：会议时长、专注、待办，拼成一段可直接复制的周报
+  const weekMeetings = mineList.filter((r) => r.startAt >= week.start && r.startAt < week.end && r.status !== 'cancelled');
+  const weekMinutes = weekMeetings.reduce((sum, r) => sum + Math.max(0, r.endAt - r.startAt) / 60000, 0);
+  const weekHours = Math.round((weekMinutes / 60) * 10) / 10;
+  const weekBusiest = (() => {
+    const byDate = {};
+    weekMeetings.forEach((r) => { byDate[r.date] = (byDate[r.date] || 0) + 1; });
+    const top = Object.entries(byDate).sort((a, b) => b[1] - a[1])[0];
+    return top ? { date: top[0], count: top[1] } : null;
+  })();
+  const busyTone = weekMeetings.length === 0
+    ? '会议室很安静，这周时间基本都在自己手里。'
+    : weekMinutes >= 40 * 60 * 0.3
+      ? '会占了本周一大块时间，记得给自己留几段不被打断的整块时间。'
+      : weekMinutes >= 40 * 60 * 0.12
+        ? '会开得不算多，节奏还留有余地。'
+        : '会议室里的稀客，这周大部分时间是你自己的。';
+  const digestText = [
+    `本周小结（${fmtDay(week.start)} 至 ${today}）`,
+    `会议：${weekMeetings.length} 场，共 ${weekHours} 小时${weekBusiest ? `，最忙在${weekdayOf(weekBusiest.date)}（${weekBusiest.count} 场）` : ''}`,
+    `专注：${pomoWeek ? `${pomoWeek.weekCount} 个番茄，共 ${pomoWeek.weekMinutes} 分钟` : '本周暂无记录'}`,
+    `待办：累计清掉 ${ach && ach.stats ? ach.stats.tasksDone : 0} 项`,
+    busyTone,
+  ].join('\n');
 
   // 今天最长的一段空闲（默认办公时段 08:00–20:00），用来提示“可以约件重要不紧急的事”
   const freeGap = (() => {
@@ -474,8 +561,20 @@ function TodayPage() {
                     <div className="card-title">今天要到期的事</div>
                     <div className="card-sub">来自四象限，勾选即完成</div>
                   </div>
-                  <button className="btn btn-sm" type="button" onClick={goQuadrant}>全部任务</button>
+                  <div className="chip-row">
+                    {sortedTasks.length ? (
+                      <button className="btn btn-sm" type="button" onClick={pickOne}>帮我挑一件</button>
+                    ) : null}
+                    <button className="btn btn-sm" type="button" onClick={goQuadrant}>全部任务</button>
+                  </div>
                 </div>
+                {picked && sortedTasks.length ? (
+                  <div className={`pick-banner${rolling ? ' is-rolling' : ''}`}>
+                    <span className="pick-label">{rolling ? '正在挑…' : '先做这件'}</span>
+                    <span className="pick-title">{sortedTasks.find((t) => t.id === picked) ? sortedTasks.find((t) => t.id === picked).title : ''}</span>
+                    <button className="btn btn-sm btn-ghost" type="button" onClick={pickOne} disabled={rolling}>换一件</button>
+                  </div>
+                ) : null}
                 {sortedTasks.length === 0 ? (
                   <div className="empty">
                     <strong>今天没有到期任务</strong>
@@ -484,7 +583,7 @@ function TodayPage() {
                 ) : (
                   <div className="tdy-tasks">
                     {sortedTasks.map((task) => (
-                      <TaskRow key={task.id} task={task} onDone={completeTask} onOpen={goQuadrant} />
+                      <TaskRow key={task.id} task={task} onDone={completeTask} onOpen={goQuadrant} picked={picked === task.id} />
                     ))}
                   </div>
                 )}
@@ -692,6 +791,28 @@ function TodayPage() {
             )}
           </section>
           ) : null}
+
+          <section className="card tdy-digest">
+            <div className="card-head">
+              <div>
+                <div className="card-title">本周速览</div>
+                <div className="card-sub">把本周的开会和专注自动凑成一段小结，点右边就能复制</div>
+              </div>
+              <button className="btn btn-sm btn-primary" type="button" onClick={copyDigest}>复制本周小结</button>
+            </div>
+            <div className="digest-row">
+              <div className="digest-cell"><b>{weekMeetings.length}</b><span>场会</span></div>
+              <div className="digest-cell"><b>{weekHours}<i>h</i></b><span>会议时长</span></div>
+              <div className="digest-cell"><b>{pomoWeek ? pomoWeek.weekCount : '–'}</b><span>个番茄</span></div>
+              <div className="digest-cell"><b>{ach && ach.stats ? ach.stats.tasksDone : '–'}</b><span>累计清掉待办</span></div>
+              <div className="digest-note">
+                <div className="digest-tone">{busyTone}</div>
+                <div className="digest-sub">
+                  {weekBusiest ? `最忙的是${weekdayOf(weekBusiest.date)}，那天 ${weekBusiest.count} 场会` : '本周还没有预订会议'}
+                </div>
+              </div>
+            </div>
+          </section>
 
         </>
       )}

@@ -14,6 +14,7 @@ const FEATURE_ITEMS = [
   ['feature_utilization', '会议室利用率', '今天页展示利用率、分时高峰与空闲房间'],
   ['feature_pomodoro', '番茄时间', '侧边栏 25 分钟专注 + 5 分钟休息计时器'],
   ['feature_search', '全局搜索', '侧边栏搜索会议 / 待办 / 会议室'],
+  ['feature_celebrate', '番茄完成庆祝', '专注计时结束时飘花并播放一声轻提示，仪式感而已'],
 ];
 
 const THEME_OPTIONS = [

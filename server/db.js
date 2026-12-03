@@ -253,6 +253,7 @@ const DEFAULT_SETTINGS = {
   feature_utilization: '1',
   feature_pomodoro: '1',
   feature_search: '1',
+  feature_celebrate: '1',
 };
 
 /** 功能开关：配置键 ← → 前端标识，默认全开，配成 0 即关闭 */
@@ -264,6 +265,7 @@ const FEATURE_SETTINGS = {
   utilization: 'feature_utilization',
   pomodoro: 'feature_pomodoro',
   search: 'feature_search',
+  celebrate: 'feature_celebrate',
 };
 
 function featuresOf(settings) {

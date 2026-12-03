@@ -824,6 +824,53 @@
     } catch (err) { /* 事件派发失败不影响计时 */ }
   }
 
+  // 番茄完成的小庆祝：飘一阵碎花 + 三声轻提示，设置里可关
+  function pomoChime() {
+    try {
+      const Ctx = window.AudioContext || window.webkitAudioContext;
+      if (!Ctx) return;
+      const ctx = new Ctx();
+      [523.25, 659.25, 783.99].forEach((f, i) => {
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        const t0 = ctx.currentTime + i * 0.1;
+        osc.type = 'sine';
+        osc.frequency.value = f;
+        gain.gain.setValueAtTime(0.0001, t0);
+        gain.gain.linearRampToValueAtTime(0.08, t0 + 0.03);
+        gain.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.34);
+        osc.connect(gain).connect(ctx.destination);
+        osc.start(t0);
+        osc.stop(t0 + 0.36);
+      });
+      setTimeout(() => ctx.close(), 900);
+    } catch (err) { /* 浏览器禁用音频时静默 */ }
+  }
+
+  function pomoCelebrate() {
+    if (state.features && state.features.celebrate === false) return;
+    const colors = ['#2563eb', '#14b8a6', '#f59e0b', '#ec4899', '#8b5cf6'];
+    const glyphs = ['\u2726', '\u25CF', '\u25B2', '\u25C6', '\u2605'];
+    const layer = document.createElement('div');
+    layer.className = 'pomo-confetti';
+    layer.setAttribute('aria-hidden', 'true');
+    for (let i = 0; i < 20; i += 1) {
+      const bit = document.createElement('span');
+      bit.className = 'pomo-confetti-bit';
+      bit.textContent = glyphs[i % glyphs.length];
+      bit.style.left = `${6 + Math.random() * 88}%`;
+      bit.style.color = colors[i % colors.length];
+      bit.style.fontSize = `${10 + Math.random() * 9}px`;
+      bit.style.animationDelay = `${Math.random() * 0.25}s`;
+      bit.style.animationDuration = `${1 + Math.random() * 0.7}s`;
+      bit.style.setProperty('--dx', `${Math.round(Math.random() * 160 - 80)}px`);
+      layer.appendChild(bit);
+    }
+    document.body.appendChild(layer);
+    setTimeout(() => layer.remove(), 2400);
+    pomoChime();
+  }
+
   function pomoFinish() {
     const finished = pomo.phase;
     pomo.phase = finished === 'work' ? 'break' : 'work';
@@ -835,6 +882,7 @@
       const minutes = POMO_PHASES.work.minutes;
       api('/pomodoro/sessions', { method: 'POST', body: { minutes } }).catch(() => {});
       document.dispatchEvent(new CustomEvent('mrb:pomodoro', { detail: { minutes }, bubbles: true }));
+      pomoCelebrate();
     }
     pomoSave();
     pomoRender();

@@ -4078,7 +4078,7 @@ table.data thead th { background: var(--surface-2); }
 .qc-input::placeholder { color: var(--muted); }
 
 /* 每日三件小事 */
-.habit-row { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; padding: 14px 18px 18px; }
+.habit-row { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; padding: 18px; }
 .habit { display: flex; flex-direction: column; align-items: flex-start; gap: 3px; padding: 12px 14px; border-radius: 10px; border: 1px solid var(--line); background: var(--surface-2); text-align: left; cursor: pointer; transition: border-color .15s, background .15s; }
 .habit:hover { border-color: var(--primary); }
 .habit.is-done { border-color: color-mix(in srgb, var(--teal) 55%, var(--line)); background: color-mix(in srgb, var(--teal) 9%, var(--surface)); }

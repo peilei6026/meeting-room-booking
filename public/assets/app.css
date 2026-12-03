@@ -4069,3 +4069,27 @@ table.data thead th { background: var(--surface-2); }
   .hc-row { grid-template-columns: 28px repeat(13, minmax(0, 1fr)); gap: 2px; }
   .hc-cell { height: 18px; }
 }
+
+/* 随手快记 */
+.quick-catch { display: flex; align-items: center; gap: 10px; background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 8px 12px; margin-bottom: 14px; transition: border-color .15s, box-shadow .15s; }
+.quick-catch:focus-within { border-color: var(--primary); box-shadow: 0 0 0 3px color-mix(in srgb, var(--primary) 14%, transparent); }
+.qc-plus { color: var(--primary); font-weight: 700; font-size: 15px; }
+.qc-input { flex: 1; min-width: 0; border: 0; outline: 0; background: transparent; color: var(--ink); font-size: 14px; }
+.qc-input::placeholder { color: var(--muted); }
+
+/* 每日三件小事 */
+.habit-row { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+.habit { display: flex; flex-direction: column; align-items: flex-start; gap: 3px; padding: 12px 14px; border-radius: 12px; border: 1px solid var(--line); background: var(--surface-2); text-align: left; cursor: pointer; transition: border-color .15s, background .15s; }
+.habit:hover { border-color: var(--primary); }
+.habit.is-done { border-color: color-mix(in srgb, var(--teal) 55%, var(--line)); background: color-mix(in srgb, var(--teal) 9%, var(--surface)); }
+.habit-emoji { font-size: 17px; line-height: 1; }
+.habit-label { font-size: 13.5px; color: var(--ink); font-weight: 600; }
+.habit-hint { font-size: 11.5px; color: var(--muted); }
+.habit-state { font-size: 11.5px; color: var(--muted); margin-top: 2px; }
+.habit.is-done .habit-state { color: var(--teal); font-weight: 600; }
+
+@media (max-width: 560px) {
+  .habit-row { grid-template-columns: 1fr; }
+  .habit { flex-direction: row; align-items: center; flex-wrap: wrap; gap: 4px 10px; }
+  .habit-state { margin-left: auto; }
+}

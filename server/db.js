@@ -209,6 +209,16 @@ CREATE TABLE IF NOT EXISTS pomodoro_sessions (
   created_at INTEGER NOT NULL
 );
 CREATE INDEX IF NOT EXISTS idx_pomodoro_user_date ON pomodoro_sessions(user_id, session_date);
+
+-- 每日小习惯打卡（喝水 / 起身 / 复盘）
+CREATE TABLE IF NOT EXISTS habit_logs (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  habit_key TEXT NOT NULL,
+  log_date TEXT NOT NULL,
+  created_at INTEGER NOT NULL
+);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_habit_unique ON habit_logs(user_id, habit_key, log_date);
 `);
 
 // 兼容历史库：补上手机号 / 密码列（老库只有 open_id）

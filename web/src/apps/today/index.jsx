@@ -158,6 +158,9 @@ function TodayPage() {
   const [signIndex, setSignIndex] = useState(() => Number(today.replace(/-/g, '')) % SIGNS.length);
   const [ach, setAch] = useState(null);
   const [persona, setPersona] = useState(null);
+  const [quickText, setQuickText] = useState('');
+  const [quickBusy, setQuickBusy] = useState(false);
+  const [habits, setHabits] = useState(null);
   const [pomoWeek, setPomoWeek] = useState(null);
   const [picked, setPicked] = useState(0);
   const [rolling, setRolling] = useState(false);
@@ -210,6 +213,13 @@ function TodayPage() {
   }, []);
 
   useEffect(() => () => { if (rollRef.current) clearInterval(rollRef.current); }, []);
+
+  // 每日三件小事
+  useEffect(() => {
+    let alive = true;
+    api('/habits').then((d) => { if (alive) setHabits(d); }).catch(() => {});
+    return () => { alive = false; };
+  }, []);
 
   // 会议人格：半年预订习惯算出来的人设，纯属娱乐
   useEffect(() => {
@@ -298,6 +308,33 @@ function TodayPage() {
         toast(`今天就先做「${item.title}」`, 'success');
       }
     }, 130);
+  }
+
+  async function quickAdd(e) {
+    e.preventDefault();
+    const text = quickText.trim();
+    if (!text || quickBusy) return;
+    setQuickBusy(true);
+    try {
+      await api('/calendar/tasks', { method: 'POST', body: { date: today, title: text } });
+      setQuickText('');
+      toast('记进今天的待办了', 'success');
+      load();
+    } catch (err) {
+      toast(err.message, 'error');
+    } finally {
+      setQuickBusy(false);
+    }
+  }
+
+  async function toggleHabit(key) {
+    try {
+      const d = await api('/habits/toggle', { method: 'POST', body: { key } });
+      setHabits(d);
+      if (d.doneCount === d.total) toast('三件小事都做完了，漂亮', 'success');
+    } catch (err) {
+      toast(err.message, 'error');
+    }
   }
 
   async function copyPersona() {
@@ -465,6 +502,18 @@ function TodayPage() {
           <button className="btn btn-primary" type="button" onClick={goBook}>去预订</button>
         </div>
       </header>
+
+      <form className="quick-catch" onSubmit={quickAdd}>
+        <span className="qc-plus">＋</span>
+        <input
+          className="qc-input"
+          placeholder="随手记点什么，回车存进今天"
+          value={quickText}
+          maxLength={60}
+          onChange={(e) => setQuickText(e.target.value)}
+        />
+        <button className="btn btn-sm btn-primary" type="submit" disabled={quickBusy || !quickText.trim()}>记下来</button>
+      </form>
 
       {failed ? (
         <div className="empty">
@@ -855,6 +904,33 @@ function TodayPage() {
                     {persona.tags.map((t) => <span key={t} className="badge badge-gray">{t}</span>)}
                   </div>
                 </div>
+              </div>
+            </section>
+          ) : null}
+
+          {habits ? (
+            <section className="card tdy-habits">
+              <div className="card-head">
+                <div>
+                  <div className="card-title">每日三件小事</div>
+                  <div className="card-sub">今天做了 {habits.doneCount}/{habits.total} 件，点一下就打卡</div>
+                </div>
+                <span className="badge badge-gray">连续 {habits.streak} 天</span>
+              </div>
+              <div className="habit-row">
+                {habits.items.map((h) => (
+                  <button
+                    key={h.key}
+                    type="button"
+                    className={`habit${h.done ? ' is-done' : ''}`}
+                    onClick={() => toggleHabit(h.key)}
+                  >
+                    <span className="habit-emoji">{h.emoji}</span>
+                    <span className="habit-label">{h.label}</span>
+                    <span className="habit-hint">{h.hint}</span>
+                    <span className="habit-state">{h.done ? '✓ 已完成' : '点一下打卡'}</span>
+                  </button>
+                ))}
               </div>
             </section>
           ) : null}

@@ -2,7 +2,7 @@ import { createRoot } from 'react-dom/client';
 import { useEffect, useState } from 'react';
 import { api } from '../../lib/api.js';
 import { toast, Modal } from '../../lib/ui.jsx';
-import { can, fetchMe } from '../../lib/format.js';
+import { can, fetchMe, todayStr } from '../../lib/format.js';
 
 const QUICK_EQUIP = ['投影', '视频会议', '白板', '电视', '音响', '电话会议', '无线投屏'];
 
@@ -126,6 +126,7 @@ function RoomsPage() {
   const [err, setErr] = useState('');
   const [editing, setEditing] = useState(null); // {room} 或 {} 表示新增
   const [pendingDel, setPendingDel] = useState(null);
+  const [weekUtil, setWeekUtil] = useState({});
 
   async function load() {
     try {
@@ -141,6 +142,22 @@ function RoomsPage() {
   useEffect(() => {
     fetchMe().then(setMe);
     if (!savedRooms) load();
+  }, []);
+
+  // 每间房本周用了多少，直接挂在名称下面，管理员一眼看出冷热
+  useEffect(() => {
+    const t = todayStr();
+    const dt = new Date(`${t}T12:00:00+08:00`);
+    const dow = (dt.getUTCDay() + 6) % 7;
+    const from = new Date(dt.getTime() - dow * 86400000).toISOString().slice(0, 10);
+    const to = new Date(dt.getTime() + (6 - dow) * 86400000).toISOString().slice(0, 10);
+    api(`/reservations/utilization?dateFrom=${from}&dateTo=${to}`)
+      .then((d) => {
+        const map = {};
+        (d.rooms || []).forEach((r) => { map[r.roomId] = r; });
+        setWeekUtil(map);
+      })
+      .catch(() => setWeekUtil({}));
   }, []);
 
   async function doDisable() {
@@ -205,6 +222,14 @@ function RoomsPage() {
                   <td data-label="会议室">
                     <div className="cell-title">{room.name}</div>
                     <div className="cell-sub">{room.location || '未填写位置'}</div>
+                    {weekUtil[room.id] ? (
+                      <div className="cell-sub">
+                        本周 {weekUtil[room.id].sessions} 场
+                        {weekUtil[room.id].busyMinutes
+                          ? ` · 占用 ${Math.round((weekUtil[room.id].busyMinutes / 60) * 10) / 10} 小时`
+                          : ''}
+                      </div>
+                    ) : null}
                   </td>
                   <td className="num" data-label="容纳">{room.capacity ? `${room.capacity} 人` : '—'}</td>
                   <td data-label="设备">

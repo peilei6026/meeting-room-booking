@@ -121,6 +121,7 @@
           <span>${esc(current.userName)}</span>
           ${current.attendees ? `<i>·</i><span>${current.attendees} 人</span>` : ''}
           <i>·</i><span class="hl">至 ${esc(current.endTime)}</span>
+          ${current.checkInAt ? '' : '<i>·</i><span class="d-nocheckin">待签到</span>'}
         </div>`;
       sideHtml = `<div class="r-big-label">剩余</div><div class="r-big"><span>${leftMin}</span> 分</div>`;
     } else {
@@ -198,6 +199,8 @@
           <span><b>${stats.rooms}</b> 间会议室</span>
           <i></i>
           <span><b class="warm">${stats.busy}</b> 间进行中</span>
+          <i></i>
+          <span><b class="free">${stats.rooms - stats.busy}</b> 间空闲</span>
           <i></i>
           <span>今日 <b>${stats.todayReservations}</b> 场预订</span>
         </div>

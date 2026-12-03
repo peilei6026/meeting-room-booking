@@ -645,6 +645,9 @@ function BookingPage() {
   const [mineStatus, setMineStatus] = useState('all');
   const [fromDate, setFromDate] = useState('');
   const [toDate, setToDate] = useState('');
+  const [eqFilter, setEqFilter] = useState([]);
+  const [minCap, setMinCap] = useState(0);
+  const [freeOnly, setFreeOnly] = useState(false);
 
   useEffect(() => {
     let alive = true;
@@ -875,6 +878,21 @@ function BookingPage() {
   const freeNow = grid.rooms.length - busyNow;
   const todayCount = grid.rooms.reduce((n, r) => n + (r.reservations || []).length, 0);
 
+  // 找房：按设备、容纳人数、当前是否空闲过滤房间行
+  const eqOptions = Array.from(new Set(grid.rooms.flatMap((r) => r.equipment || []))).slice(0, 6);
+  const hasFilter = eqFilter.length > 0 || minCap > 0 || freeOnly;
+  const shownRooms = grid.rooms.filter((room) => {
+    if (eqFilter.some((eq) => !(room.equipment || []).includes(eq))) return false;
+    if (minCap && (room.capacity || 0) < minCap) return false;
+    if (freeOnly && roomStatus(room).cur) return false;
+    return true;
+  });
+  function resetFilter() {
+    setEqFilter([]);
+    setMinCap(0);
+    setFreeOnly(false);
+  }
+
   const ruleText = `时间槽 ${slot} 分钟 · 单次最长 ${rules.maxDurationMinutes} 分钟 · 冲突策略：${rules.conflictStrategy === 'waitlist' ? '排队候补' : '拒绝'} · 时区 Asia/Shanghai`;
 
   return (
@@ -926,6 +944,33 @@ function BookingPage() {
           </div>
           <div className="badge badge-gray">{grid.rooms.length} 间会议室</div>
         </div>
+        <div className="board-filter">
+          <span className="bf-label">找房</span>
+          {eqOptions.map((eq) => (
+            <button
+              key={eq}
+              type="button"
+              className={`chip${eqFilter.includes(eq) ? ' is-on' : ''}`}
+              onClick={() => setEqFilter((list) => (list.includes(eq) ? list.filter((x) => x !== eq) : [...list, eq]))}
+            >
+              {eq}
+            </button>
+          ))}
+          <select className="input bf-select" value={minCap} onChange={(e) => setMinCap(Number(e.target.value))} aria-label="最少容纳人数">
+            <option value={0}>容纳不限</option>
+            <option value={6}>≥ 6 人</option>
+            <option value={8}>≥ 8 人</option>
+            <option value={12}>≥ 12 人</option>
+            <option value={20}>≥ 20 人</option>
+          </select>
+          <button type="button" className={`chip${freeOnly ? ' is-on' : ''}`} onClick={() => setFreeOnly((v) => !v)}>
+            只看当前空闲
+          </button>
+          {hasFilter ? (
+            <button type="button" className="btn btn-sm btn-ghost" onClick={resetFilter}>清除</button>
+          ) : null}
+          <span className="bf-count">{shownRooms.length} / {grid.rooms.length} 间</span>
+        </div>
         <div className="board-body">
           <div className="timeline">
             <div className="tl-head">
@@ -935,7 +980,13 @@ function BookingPage() {
             </div>
             {grid.rooms.length === 0 ? (
               <div className="empty"><strong>暂无启用中的会议室</strong>请联系管理员在后台添加</div>
-            ) : grid.rooms.map((room) => {
+            ) : shownRooms.length === 0 ? (
+              <div className="empty">
+                <strong>没有符合条件的房间</strong>
+                <span>放宽设备或人数条件再看看</span>
+                <button className="btn btn-sm" type="button" onClick={resetFilter}>清除筛选</button>
+              </div>
+            ) : shownRooms.map((room) => {
               const openS = Math.max(timeToMin(room.openStart), winStart);
               const openE = Math.min(timeToMin(room.openEnd), winEnd);
               const st = roomStatus(room);

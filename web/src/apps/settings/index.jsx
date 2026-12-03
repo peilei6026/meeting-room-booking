@@ -66,6 +66,7 @@ function SettingsPage() {
   const [prefs, setPrefs] = useState({ theme: 'auto', palette: '' });
   const [pwd, setPwd] = useState({ oldPassword: '', newPassword: '', confirmPassword: '' });
   const [pwdErr, setPwdErr] = useState('');
+  const [permRoles, setPermRoles] = useState([]);
 
   function applyLocalTheme(theme, palette) {
     const resolved = palette || defaults.palette;
@@ -77,11 +78,17 @@ function SettingsPage() {
 
   async function load() {
     try {
-      const [data, backupData, meData] = await Promise.all([
+      const [data, backupData, meData, rolesData] = await Promise.all([
         api('/settings'),
         api('/backup').catch(() => null),
         api('/auth/me'),
+        api('/roles').catch(() => null),
       ]);
+      if (rolesData && Array.isArray(rolesData.items)) {
+        setPermRoles(rolesData.items
+          .filter((r) => Array.isArray(r.permissions) && r.permissions.includes('settings:update'))
+          .map((r) => r.name));
+      }
       savedSettings = data.settings;
       setSettings(data.settings);
       setBackup(backupData);
@@ -155,36 +162,26 @@ function SettingsPage() {
     }
   }
 
-  async function savePrefs(e) {
-    e.preventDefault();
+  /** 外观即时生效：先应用本地主题，再落库，失败回滚到服务端值 */
+  async function applyThemePref(patch) {
+    const next = { ...prefs, ...patch };
+    setPrefs(next);
+    applyLocalTheme(next.theme, next.palette);
     try {
-      const res = await api('/auth/prefs', { method: 'PUT', body: { theme: prefs.theme, palette: prefs.palette } });
+      const res = await api('/auth/prefs', { method: 'PUT', body: { theme: next.theme, palette: next.palette } });
       setMe(res.user);
-      applyLocalTheme(prefs.theme, prefs.palette);
-      toast('外观偏好已保存', 'success');
     } catch (e2) {
       toast(e2.message, 'error');
     }
-  }
-
-  async function saveDefaults(e) {
-    e.preventDefault();
-    try {
-      const res = await api('/settings', {
-        method: 'PUT',
-        body: {
-          ...form,
-          default_theme: defaults.theme,
-          default_palette: defaults.palette,
-        },
-      });
-      setSettings(res.settings);
-      setForm({ ...res.settings });
-      setDefaults({ theme: res.settings.default_theme, palette: res.settings.default_palette });
-      toast('系统默认外观已保存', 'success');
-    } catch (e2) {
-      toast(e2.message, 'error');
+    if (can(me, 'settings:update')) {
+      try {
+        await api('/settings', {
+          method: 'PUT',
+          body: { default_theme: next.theme, default_palette: next.palette || (settings && settings.default_palette) || 'blue' },
+        });
+      } catch (err) { /* 默认值仅管理员可写，失败不打断个人外观 */ }
     }
+    toast('外观已更新', 'success');
   }
 
   async function changePwd(e) {
@@ -293,6 +290,23 @@ function SettingsPage() {
           </form>
         </div>
 
+        <div className="preview-box">
+          <h3>当前生效规则</h3>
+          <div className="preview-line"><span>时间槽</span><strong>{settings.slot_minutes} 分钟</strong></div>
+          <div className="preview-line"><span>单次最长</span><strong>{settings.max_duration_minutes} 分钟</strong></div>
+          <div className="preview-line"><span>默认办公时段</span><strong>{settings.work_start}–{settings.work_end}</strong></div>
+          <div className="preview-line"><span>冲突策略</span><strong>{settings.conflict_strategy === 'waitlist' ? '排队候补' : '拒绝'}</strong></div>
+          <div className="preview-line">
+            <span>展示页主题</span>
+            <strong>{settings.display_title_mode === 'short' ? '简称' : settings.display_title_mode === 'hidden' ? '隐藏' : '完整'}</strong>
+          </div>
+          <div className="preview-line"><span>审计保留</span><strong>{settings.audit_retention_months} 个月</strong></div>
+          <div className="preview-line"><span>会前提醒</span><strong>{settings.remind_minutes || 15} 分钟</strong></div>
+          <p style={{ fontSize: 12, opacity: 0.75, lineHeight: 1.7 }}>
+            需要外部系统读取审计记录时，使用 X-Audit-Token 调用 /meeting/api/open/audit。
+          </p>
+        </div>
+
         <div className="card" style={{ gridColumn: '1 / -1' }}>
           <div className="card-head">
             <div className="card-title">功能开关</div>
@@ -326,118 +340,82 @@ function SettingsPage() {
           </form>
         </div>
 
-        <div className="preview-box">
-          <h3>当前生效规则</h3>
-          <div className="preview-line"><span>时间槽</span><strong>{settings.slot_minutes} 分钟</strong></div>
-          <div className="preview-line"><span>单次最长</span><strong>{settings.max_duration_minutes} 分钟</strong></div>
-          <div className="preview-line"><span>默认办公时段</span><strong>{settings.work_start}–{settings.work_end}</strong></div>
-          <div className="preview-line"><span>冲突策略</span><strong>{settings.conflict_strategy === 'waitlist' ? '排队候补' : '拒绝'}</strong></div>
-          <div className="preview-line">
-            <span>展示页主题</span>
-            <strong>{settings.display_title_mode === 'short' ? '简称' : settings.display_title_mode === 'hidden' ? '隐藏' : '完整'}</strong>
+<div className="card" style={{ gridColumn: '1 / -1' }}>
+          <div className="card-head">
+            <div className="card-title">权限设定</div>
+            <span className="hint">系统配置的读写权限由角色决定，统一在「角色与权限」页维护</span>
           </div>
-          <div className="preview-line"><span>审计保留</span><strong>{settings.audit_retention_months} 个月</strong></div>
-          <div className="preview-line"><span>会前提醒</span><strong>{settings.remind_minutes || 15} 分钟</strong></div>
-          <p style={{ marginTop: 16, fontSize: 12, opacity: 0.75, lineHeight: 1.7 }}>
-            需要外部系统读取审计记录时，使用 X-Audit-Token 调用 /meeting/api/open/audit。
-          </p>
+          <div className="card-body">
+            <div className="perm-grid">
+              <div className="perm-row">
+                <strong>当前账号</strong>
+                <span>{me ? `${me.name} · ${me.roleName || '未分配角色'}` : '—'}
+                  {readonly ? ' · 只读' : ' · 可修改'}</span>
+              </div>
+              <div className="perm-row"><strong>settings:read</strong><span>查看本页配置与保存结果</span></div>
+              <div className="perm-row"><strong>settings:update</strong><span>修改预订规则、功能开关与系统默认外观</span></div>
+              <div className="perm-row">
+                <strong>持有 settings:update 的角色</strong>
+                <span>{permRoles.length ? permRoles.join('、') : '超级管理员'}</span>
+              </div>
+            </div>
+            <p className="hint" style={{ marginTop: 12 }}>
+              没有 settings:update 的账号进入本页只能查看，表单与保存按钮全部禁用；功能开关关闭后只影响界面与接口调用，不会删除数据。
+            </p>
+          </div>
+          <div className="modal-foot" style={{ borderRadius: '0 0 14px 14px' }}>
+            <a className="btn" href="#/roles">去角色与权限页配置</a>
+          </div>
         </div>
 
         <div className="card" style={{ gridColumn: '1 / -1' }}>
-          <div className="card-head"><div className="card-title">外观偏好</div></div>
+          <div className="card-head">
+            <div className="card-title">外观偏好</div>
+            <span className="hint">点一下立即生效并保存，没有保存按钮；新成员默认沿用同一套</span>
+          </div>
           <div className="card-body">
-            <form onSubmit={savePrefs}>
-              <div className="appearance-block">
-                <label className="field-label">主题模式</label>
-                <div className="seg-row" role="radiogroup" aria-label="主题模式">
-                  {THEME_OPTIONS.map(([value, label]) => (
-                    <label key={value} className={`seg ${prefs.theme === value ? 'active' : ''}`}>
-                      <input
-                        type="radio"
-                        name="pref-theme"
-                        value={value}
-                        checked={prefs.theme === value}
-                        onChange={() => setPrefs({ ...prefs, theme: value })}
-                      />
-                      {label}
-                    </label>
-                  ))}
-                </div>
+            <div className="appearance-block">
+              <label className="field-label">主题模式</label>
+              <div className="seg-row" role="radiogroup" aria-label="主题模式">
+                {THEME_OPTIONS.map(([value, label]) => (
+                  <label key={value} className={`seg ${prefs.theme === value ? 'active' : ''}`}>
+                    <input
+                      type="radio"
+                      name="pref-theme"
+                      value={value}
+                      checked={prefs.theme === value}
+                      onChange={() => applyThemePref({ theme: value })}
+                    />
+                    {label}
+                  </label>
+                ))}
               </div>
+            </div>
 
-              <div className="appearance-block">
-                <label className="field-label">品牌配色</label>
-                <div className="swatch-row">
+            <div className="appearance-block">
+              <label className="field-label">品牌配色</label>
+              <div className="swatch-row">
+                <button
+                  type="button"
+                  className={`swatch ${prefs.palette === '' ? 'active' : ''}`}
+                  onClick={() => applyThemePref({ palette: '' })}
+                >
+                  <span className="swatch-dot swatch-default" />
+                  跟随系统
+                </button>
+                {PALETTE_OPTIONS.map(([value, label, color]) => (
                   <button
                     type="button"
-                    className={`swatch ${prefs.palette === '' ? 'active' : ''}`}
-                    onClick={() => setPrefs({ ...prefs, palette: '' })}
+                    key={value}
+                    className={`swatch ${prefs.palette === value ? 'active' : ''}`}
+                    onClick={() => applyThemePref({ palette: value })}
                   >
-                    <span className="swatch-dot swatch-default">默认</span>
-                    跟随系统
+                    <span className="swatch-dot" style={{ background: color }} />
+                    {label}
                   </button>
-                  {PALETTE_OPTIONS.map(([value, label, color]) => (
-                    <button
-                      type="button"
-                      key={value}
-                      className={`swatch ${prefs.palette === value ? 'active' : ''}`}
-                      onClick={() => setPrefs({ ...prefs, palette: value })}
-                    >
-                      <span className="swatch-dot" style={{ background: color }} />
-                      {label}
-                    </button>
-                  ))}
-                </div>
+                ))}
               </div>
-
-              <div className="modal-foot" style={{ paddingLeft: 0, paddingRight: 0 }}>
-                <button type="submit" className="btn btn-primary">保存我的外观</button>
-              </div>
-            </form>
-
-            {!readonly && (
-              <>
-                <div className="appearance-divider" />
-                <form onSubmit={saveDefaults}>
-                  <div className="appearance-block">
-                    <label className="field-label">系统默认主题（新成员与未自定义时生效）</label>
-                    <div className="seg-row" role="radiogroup" aria-label="系统默认主题">
-                      {THEME_OPTIONS.map(([value, label]) => (
-                        <label key={value} className={`seg ${defaults.theme === value ? 'active' : ''}`}>
-                          <input
-                            type="radio"
-                            name="default-theme"
-                            value={value}
-                            checked={defaults.theme === value}
-                            onChange={() => setDefaults({ ...defaults, theme: value })}
-                          />
-                          {label}
-                        </label>
-                      ))}
-                    </div>
-                  </div>
-                  <div className="appearance-block">
-                    <label className="field-label">系统默认配色</label>
-                    <div className="swatch-row">
-                      {PALETTE_OPTIONS.map(([value, label, color]) => (
-                        <button
-                          type="button"
-                          key={value}
-                          className={`swatch ${defaults.palette === value ? 'active' : ''}`}
-                          onClick={() => setDefaults({ ...defaults, palette: value })}
-                        >
-                          <span className="swatch-dot" style={{ background: color }} />
-                          {label}
-                        </button>
-                      ))}
-                    </div>
-                  </div>
-                  <div className="modal-foot" style={{ paddingLeft: 0, paddingRight: 0 }}>
-                    <button type="submit" className="btn btn-primary">保存系统默认</button>
-                  </div>
-                </form>
-              </>
-            )}
+            </div>
           </div>
         </div>
 

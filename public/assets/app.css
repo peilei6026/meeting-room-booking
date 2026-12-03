@@ -12,6 +12,7 @@
   --nav-hover: #f1f5f9;
   --sidebar-bg: #ffffff;
   --sidebar-ink: #344054;
+  --canvas: #eff3f9;
 
   /* 品牌色（默认蓝，各配色在 [data-palette=...] 覆盖） */
   --primary: #2563eb;
@@ -48,6 +49,7 @@
   --muted: #94a3b8;
   --line: #2e3947;
   --line-soft: #242e3a;
+  --canvas: #0a0f15;
   --nav-hover: #26313d;
   --sidebar-bg: #161d26;
   --sidebar-ink: #cbd5e1;
@@ -146,7 +148,7 @@ body {
 body {
   margin: 0;
   font-family: var(--font);
-  background: var(--bg);
+  background: var(--canvas);
   color: var(--ink);
   font-size: 14px;
   -webkit-font-smoothing: antialiased;
@@ -555,6 +557,7 @@ p {
 
 /* ---------- 页面 ---------- */
 .page {
+  background: transparent;
   width: 100%;
   max-width: 1360px;
   margin: 0 auto;
@@ -1303,17 +1306,19 @@ table.data tbody tr:hover td {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
   gap: 16px;
-  align-items: start;
+  align-items: stretch;
 }
 
 .role-card {
   padding: 18px;
+  height: 100%;
   display: flex;
   flex-direction: column;
   gap: 10px;
   transition: box-shadow 0.16s ease, border-color 0.16s ease;
 }
 
+.role-foot { margin-top: auto; }
 .role-card:hover {
   border-color: #d3dbe6;
   box-shadow: var(--e2);
@@ -1445,7 +1450,7 @@ table.data tbody tr:hover td {
   display: grid;
   grid-template-columns: 1.25fr 0.75fr;
   gap: 18px;
-  align-items: start;
+  align-items: stretch;
 }
 
 .preview-box {
@@ -2692,8 +2697,8 @@ table.data tbody tr:hover td {
 
 /* ============ 视觉统一：配色与层次 ============ */
 body {
-  background: var(--bg);
-  background-color: var(--bg);
+  background: var(--canvas);
+  background-color: var(--canvas);
 }
 
 /* 顶栏：靠一层极淡的投影与页面区分，而不是靠加粗边框 */
@@ -3450,3 +3455,27 @@ textarea:focus {
 .feat-row strong { display: block; font-size: 13px; }
 .feat-hint { display: block; font-size: 12px; color: var(--muted); line-height: 1.5; margin-top: 2px; }
 @media (max-width: 760px) { .feat-grid { grid-template-columns: 1fr; } }
+
+/* 权限设定 */
+.perm-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.perm-row {
+  display: flex; flex-direction: column; gap: 4px;
+  border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px;
+  background: var(--surface-2);
+}
+.perm-row strong { font-size: 12.5px; color: var(--ink); }
+.perm-row span { font-size: 12.5px; color: var(--muted); line-height: 1.5; }
+@media (max-width: 760px) { .perm-grid { grid-template-columns: 1fr; } }
+
+/* 功能开关奇数项铺满整行，避免右侧留空 */
+.feat-grid .feat-row:nth-child(odd):last-child { grid-column: 1 / -1; }
+
+/* 当前生效规则卡：内容贴顶、说明贴底，与左侧卡片等高对齐 */
+.preview-box { display: flex; flex-direction: column; }
+.preview-box > p:last-of-type { margin-top: auto; }
+
+/* 当前生效规则：行等距撑满，说明贴底 */
+.preview-box { justify-content: space-between; }
+
+/* 当前生效规则：不再拉伸等高，避免大片蓝色空区，仅顶部对齐 */
+.settings-grid .preview-box { align-self: start; justify-content: flex-start; }

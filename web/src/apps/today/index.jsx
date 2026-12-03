@@ -778,9 +778,10 @@ function TodayPage() {
                   <button type="button" className={`chip${busyOnly ? ' is-on' : ''}`} onClick={() => setBusyOnly((v) => !v)}>{busyOnly ? '只看有会' : '显示全部'}</button>
                 </div>
               </div>
-              <div className="field" style={{ marginBottom: 10 }}>
-                <input className="input" type="date" value={busyDate} onChange={(e) => setBusyDate(e.target.value)} />
-              </div>
+              <div className="card-body">
+                <div className="field" style={{ marginBottom: 10 }}>
+                  <input className="input" type="date" value={busyDate} onChange={(e) => setBusyDate(e.target.value)} />
+                </div>
               {!busy ? (
                 <div className="empty"><strong>忙闲加载中</strong><span>稍等片刻</span></div>
               ) : busyPeople.length === 0 ? (
@@ -810,6 +811,7 @@ function TodayPage() {
                   ))}
                 </div>
               )}
+              </div>
             </section>
             ) : null}
           </div>

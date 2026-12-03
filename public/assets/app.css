@@ -3563,6 +3563,8 @@ textarea:focus {
 .qt-hero-form input:focus,
 .qt-hero-form select:focus { border-color: var(--primary); box-shadow: 0 0 0 3px var(--primary-shadow); }
 
-/* 当前生效规则：与左卡顶部对齐，按内容高度收住，不拉伸出空区 */
-.settings-grid > .preview-box { align-self: start; }
-.preview-box > p { margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--line-soft); }
+/* 当前生效规则：与左卡同高、上下边都齐，内容行均匀分布 */
+.settings-grid > .preview-box { align-self: stretch; }
+.settings-grid .preview-box { justify-content: flex-start; }
+.settings-grid .preview-line { flex: 1 1 auto; align-items: center; }
+.settings-grid .preview-box > p:last-of-type { margin-top: 0; padding-top: 12px; border-top: 1px solid var(--line-soft); }

@@ -69,7 +69,7 @@ function CalendarPage() {
   useEffect(() => {
     let alive = true;
     const loadPomo = () => {
-      api('/pomodoro/stats').then((data) => { if (alive) setPomo(data); }).catch(() => {});
+      api('/pomodoro/stats?days=84').then((data) => { if (alive) setPomo(data); }).catch(() => {});
     };
     loadPomo();
     const onFocusDone = () => loadPomo();
@@ -167,6 +167,45 @@ function CalendarPage() {
   const cells = monthCells(y, m);
   const doneCount = tasks.filter((t) => t.done).length;
 
+  // 近 12 周专注热力：一行一天，7 行一周，颜色深浅按当天专注分钟数分档
+  const heatMap = (() => {
+    const map = {};
+    ((pomo && pomo.byDate) || []).forEach((r) => { map[r.date] = r; });
+    return map;
+  })();
+  const heatDays = (() => {
+    const out = [];
+    const base = new Date(`${today}T12:00:00`);
+    for (let i = 83; i >= 0; i -= 1) {
+      const d = new Date(base);
+      d.setDate(d.getDate() - i);
+      out.push(`${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`);
+    }
+    return out;
+  })();
+  const heatLevel = (minutes) => {
+    if (!minutes) return 0;
+    if (minutes < 25) return 1;
+    if (minutes < 50) return 2;
+    if (minutes < 100) return 3;
+    return 4;
+  };
+  const heatTotal = heatDays.reduce((sum, d) => sum + ((heatMap[d] && heatMap[d].count) || 0), 0);
+  const heatBest = (() => {
+    let best = 0;
+    let cur = 0;
+    heatDays.forEach((d) => {
+      if ((heatMap[d] && heatMap[d].count) || 0) {
+        cur += 1;
+        best = Math.max(best, cur);
+      } else {
+        cur = 0;
+      }
+    });
+    return best;
+  })();
+  const heatMonth = heatDays.reduce((sum, d) => (d.slice(0, 7) === today.slice(0, 7) ? sum + ((heatMap[d] && heatMap[d].count) || 0) : sum), 0);
+
   return (
     <>
       <div className="page-head">
@@ -213,6 +252,47 @@ function CalendarPage() {
           <div className="pomo-metric">
             <span className="pomo-num">{pomo ? pomo.streak : '–'}<span className="pomo-unit"> 天</span></span>
             <span className="pomo-label">连续专注</span>
+          </div>
+          <div className="pomo-heat-wrap">
+            <div className="pomo-heat-top">
+              <span>近 12 周专注</span>
+              <span className="hint">颜色越深，当天专注越多 · 点格子跳到当天</span>
+            </div>
+            <div className="pomo-heat-row">
+              <div className="pomo-heat-col">
+                <div className="pomo-heat" role="group" aria-label="近 12 周专注热力图">
+{heatDays.map((date) => {
+                const stat = heatMap[date];
+                const minutes = stat ? stat.minutes : 0;
+                const count = stat ? stat.count : 0;
+                return (
+                  <button
+                    key={date}
+                    type="button"
+                    className={`pomo-cell lv-${heatLevel(minutes)}`}
+                    title={`${date} · ${count} 个番茄 · ${minutes} 分钟`}
+                    aria-label={`${date}，${count} 个番茄`}
+                    onClick={() => {
+                      setSelected(date);
+                      const d = new Date(`${date}T12:00:00`);
+                      setView({ y: d.getFullYear(), m: d.getMonth() + 1 });
+                    }}
+                  />
+                );
+              })}
+                </div>
+                <div className="pomo-heat-legend">
+                  <span>少</span>
+                  <i className="lv-0" /><i className="lv-1" /><i className="lv-2" /><i className="lv-3" /><i className="lv-4" />
+                  <span>多</span>
+                </div>
+              </div>
+              <div className="pomo-heat-side">
+                <div><b>{heatTotal}</b><span>12 周共专注</span></div>
+                <div><b>{heatBest}</b><span>天最长连击</span></div>
+                <div><b>{heatMonth}</b><span>个本月番茄</span></div>
+              </div>
+            </div>
           </div>
         </div>
       </div>

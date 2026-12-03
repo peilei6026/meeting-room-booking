@@ -11,6 +11,25 @@ const QUADRANTS = {
   4: { name: '不重要不紧急', color: '#94a3b8' },
 };
 
+// 每日一签：修身与经营的老话，按日期固定，可手动换
+const SIGNS = [
+  { text: '命由我作，福自己求。', from: '《了凡四训》', yi: '立目标', ji: '怨天尤人' },
+  { text: '务要日日知非，日日改过。', from: '《了凡四训》', yi: '复盘', ji: '掩饰' },
+  { text: '昨日之非不可留，今日之是不可执。', from: '《了凡四训》', yi: '放下', ji: '纠缠' },
+  { text: '凡天将发斯人也，未发其福，先发其慧。', from: '《了凡四训》', yi: '沉住气', ji: '急功近利' },
+  { text: '付出不亚于任何人的努力。', from: '稻盛和夫《活法》', yi: '专注', ji: '空想' },
+  { text: '要每天反省。', from: '稻盛和夫《六项精进》', yi: '自省', ji: '抱怨' },
+  { text: '不要有感性的烦恼。', from: '稻盛和夫《六项精进》', yi: '就事论事', ji: '情绪内耗' },
+  { text: '活着，就要感谢。', from: '稻盛和夫《六项精进》', yi: '说谢谢', ji: '理所当然' },
+  { text: '积善行、思利他。', from: '稻盛和夫《六项精进》', yi: '帮一把', ji: '只顾自己' },
+  { text: '君子求诸己，小人求诸人。', from: '《论语》', yi: '向内看', ji: '甩锅' },
+  { text: '工欲善其事，必先利其器。', from: '《论语》', yi: '整理工具', ji: '硬扛' },
+  { text: '不积跬步，无以至千里。', from: '《荀子》', yi: '做一点', ji: '等完美' },
+  { text: '天下难事，必作于易；天下大事，必作于细。', from: '《道德经》', yi: '拆小步', ji: '畏难' },
+  { text: '知人者智，自知者明。', from: '《道德经》', yi: '认清自己', ji: '瞎比较' },
+  { text: '苟日新，日日新，又日新。', from: '《大学》', yi: '小改进', ji: '原地踏步' },
+];
+
 const dayStartOf = (dateStr) => new Date(`${dateStr}T00:00:00+08:00`).getTime();
 
 function greeting() {
@@ -136,6 +155,8 @@ function TodayPage() {
   const [busyOnly, setBusyOnly] = useState(false);
   const [features, setFeatures] = useState({});
   const [suggest, setSuggest] = useState(null);
+  const [signIndex, setSignIndex] = useState(() => Number(today.replace(/-/g, '')) % SIGNS.length);
+  const [ach, setAch] = useState(null);
 
   function load() {
     setLoading(true);
@@ -170,6 +191,17 @@ function TodayPage() {
     load();
     const timer = setInterval(() => setNow(Date.now()), 60000);
     return () => clearInterval(timer);
+  }, []);
+
+  useEffect(() => {
+    let alive = true;
+    const loadAch = () => api('/achievements').then((d) => { if (alive) setAch(d); }).catch(() => {});
+    loadAch();
+    document.addEventListener('mrb:pomodoro', loadAch);
+    return () => {
+      alive = false;
+      document.removeEventListener('mrb:pomodoro', loadAch);
+    };
   }, []);
 
   const fmtDay = (ts) => new Date(ts + 8 * 3600 * 1000).toISOString().slice(0, 10);
@@ -276,6 +308,31 @@ function TodayPage() {
     ? (busy.people || []).filter((p) => (busyOnly ? p.busyCount > 0 : true))
     : [];
 
+  // 今天最长的一段空闲（默认办公时段 08:00–20:00），用来提示“可以约件重要不紧急的事”
+  const freeGap = (() => {
+    const toMin = (t) => Number(t.slice(0, 2)) * 60 + Number(t.slice(3, 5));
+    const busySpans = confirmed
+      .map((m) => [toMin(m.startTime), toMin(m.endTime)])
+      .sort((a, b) => a[0] - b[0]);
+    const OPEN = 8 * 60;
+    const CLOSE = 20 * 60;
+    const clock = new Date(now);
+    const nowMin = clock.getHours() * 60 + clock.getMinutes();
+    // 只提示「从现在起」的空档，过去的时段没有意义
+    let cursor = Math.max(OPEN, Math.min(CLOSE, nowMin));
+    let best = null;
+    // 取眼前这段（最近一段 ≥60 分钟的空档），而不是全天最长的那段
+    busySpans.forEach(([st, en]) => {
+      if (best || en <= cursor) return;
+      if (st - cursor >= 60) best = [cursor, st];
+      cursor = Math.max(cursor, en);
+    });
+    if (!best && CLOSE - cursor >= 60) best = [cursor, CLOSE];
+    if (!best) return null;
+    const fmt = (m) => `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
+    const mins = best[1] - best[0];
+    return { from: fmt(best[0]), to: fmt(best[1]), text: mins >= 120 ? `${Math.floor(mins / 60)} 小时` : `${mins} 分钟` };
+  })();
   const agendaAllDay = [
     ...dayTasks.map((t) => ({ kind: 'todo', id: t.id, title: t.title, note: t.note })),
     ...sortedTasks.map((t) => ({ kind: 'quadrant', id: t.id, title: t.title, note: t.note, q: QUADRANTS[t.quadrant] })),
@@ -385,6 +442,29 @@ function TodayPage() {
                   ))}
                 </div>
               )}
+              {freeGap ? (
+                <div className="agenda-gap">
+                  <span>今天 <b>{freeGap.from}–{freeGap.to}</b> 空着 {freeGap.text}，适合啃一件重要不紧急的事</span>
+                  <button className="btn btn-sm" type="button" onClick={goBook}>约个会</button>
+                </div>
+              ) : null}
+              <div className="agenda-sign">
+                <div className="agenda-sign-main">
+                  <div className="sign-text">{SIGNS[signIndex].text}</div>
+                  <div className="sign-from">{SIGNS[signIndex].from}</div>
+                </div>
+                <div className="sign-yiji">
+                  <span className="sign-yi">宜 {SIGNS[signIndex].yi}</span>
+                  <span className="sign-ji">忌 {SIGNS[signIndex].ji}</span>
+                </div>
+                <button
+                  className="btn btn-sm btn-ghost"
+                  type="button"
+                  onClick={() => setSignIndex((n) => (n + 1) % SIGNS.length)}
+                >
+                  换一签
+                </button>
+              </div>
           </section>
 
             <div className="tdy-side">
@@ -426,6 +506,38 @@ function TodayPage() {
                   </div>
                 </section>
               ) : null}
+
+              <section className="card badge-card">
+                <div className="card-head">
+                  <div>
+                    <div className="card-title">我的徽章</div>
+                    <div className="card-sub">
+                      {ach ? `已解锁 ${ach.badges.filter((b) => b.done).length} / ${ach.badges.length} 枚` : '专注、开会、清清单都会解锁'}
+                    </div>
+                  </div>
+                </div>
+                {ach ? (
+                  <div className="badge-grid">
+                    {ach.badges.map((b) => {
+                      const pct = Math.round((b.current / b.target) * 100);
+                      return (
+                        <div
+                          key={b.key}
+                          className={`badge-item${b.done ? ' is-on' : ''}`}
+                          title={`${b.hint}（${b.current}/${b.target}）`}
+                        >
+                          <span className="badge-ico">{b.done ? '★' : '☆'}</span>
+                          <span className="badge-name">{b.title}</span>
+                          <span className="badge-bar"><i style={{ width: `${Math.min(100, pct)}%` }} /></span>
+                          <span className="badge-prog">{b.current}/{b.target}</span>
+                        </div>
+                      );
+                    })}
+                  </div>
+                ) : (
+                  <div className="empty">正在统计…</div>
+                )}
+              </section>
             </div>
           </div>
 

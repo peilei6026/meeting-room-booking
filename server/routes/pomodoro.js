@@ -11,17 +11,12 @@ const router = express.Router();
 const DEFAULT_MINUTES = 25;
 const MAX_MINUTES = 120;
 
-function sumRows(rows) {
-  return rows.reduce((acc, r) => ({
-    count: acc.count + r.count,
-    minutes: acc.minutes + r.minutes,
-  }), { count: 0, minutes: 0 });
-}
-
 router.get('/stats', requireActive, (req, res, next) => {
   try {
     const today = time.formatDate(Date.now());
-    const from = time.addDays(today, -6);
+    const daysRaw = Number(req.query.days);
+    const days = Number.isFinite(daysRaw) && daysRaw > 0 ? Math.min(120, Math.max(1, Math.round(daysRaw))) : 7;
+    const from = time.addDays(today, -(days - 1));
     const rows = db.prepare(
       `SELECT session_date, COUNT(*) AS count, SUM(minutes) AS minutes
        FROM pomodoro_sessions
@@ -30,7 +25,12 @@ router.get('/stats', requireActive, (req, res, next) => {
     ).all(req.user.id, from, today);
     const byDate = rows.map((r) => ({ date: r.session_date, count: r.count, minutes: r.minutes || 0 }));
     const todayStat = byDate.find((x) => x.date === today) || { count: 0, minutes: 0 };
-    const week = sumRows(byDate);
+    const weekRows = db.prepare(
+      `SELECT COUNT(*) AS count, SUM(minutes) AS minutes
+       FROM pomodoro_sessions
+       WHERE user_id = ? AND session_date >= ? AND session_date <= ?`,
+    ).get(req.user.id, time.addDays(today, -6), today);
+    const week = { count: weekRows.count || 0, minutes: weekRows.minutes || 0 };
     const total = db.prepare(
       'SELECT COUNT(*) AS count, SUM(minutes) AS minutes FROM pomodoro_sessions WHERE user_id = ?',
     ).get(req.user.id);
@@ -59,6 +59,7 @@ router.get('/stats', requireActive, (req, res, next) => {
       totalCount: total.count || 0,
       totalMinutes: total.minutes || 0,
       streak,
+      days,
       byDate,
     });
   } catch (err) {

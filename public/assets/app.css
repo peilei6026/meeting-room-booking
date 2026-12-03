@@ -3090,7 +3090,7 @@ textarea:focus {
   display: grid;
   grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr);
   gap: 16px;
-  align-items: start;
+  align-items: stretch;
 }
 
 /* 参会人选择 */
@@ -3765,7 +3765,7 @@ table.data thead th { background: var(--surface-2); }
   cursor: pointer;
 }
 .input-clear:hover { background: rgba(127, 127, 127, 0.16); color: var(--ink); }
-.input-clear:focus-visible { outline: 2px solid var(--brand); outline-offset: 1px; }
+.input-clear:focus-visible { outline: 2px solid var(--primary); outline-offset: 1px; }
 
 .card-fold {
   margin-left: auto;
@@ -3778,12 +3778,12 @@ table.data thead th { background: var(--surface-2); }
   font-size: 12px;
   cursor: pointer;
 }
-.card-fold:hover { color: var(--ink); border-color: var(--brand); }
+.card-fold:hover { color: var(--ink); border-color: var(--primary); }
 .card.is-collapsed > *:not(.card-head) { display: none; }
 .card.is-collapsed > .card-head { border-bottom: 0; padding-bottom: 14px; }
 
-.qt-col.is-active { box-shadow: inset 0 0 0 2px var(--brand); }
-.qt-col.is-active .qt-col-title { color: var(--brand); }
+.qt-col.is-active { box-shadow: inset 0 0 0 2px var(--primary); }
+.qt-col.is-active .qt-col-title { color: var(--primary); }
 
 @media (max-width: 767px) {
   .pomo-card .card-head { flex-wrap: wrap; row-gap: 8px; }
@@ -3791,3 +3791,132 @@ table.data thead th { background: var(--surface-2); }
   .pomo-card .pomo-actions-inline .btn { flex: 1 1 auto; }
   .pomo-card .pomo-live { margin-right: auto; }
 }
+
+/* ---------- 番茄专注热力图（近 12 周） ---------- */
+.pomo-heat-wrap { grid-column: 1 / -1; border-top: 1px dashed var(--line); padding-top: 12px; }
+.pomo-heat-top { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; margin-bottom: 8px; }
+.pomo-heat-top > span { font-size: 12px; color: var(--muted); }
+.pomo-heat-wrap { display: flex; align-items: flex-start; gap: 24px; flex-wrap: wrap; }
+.pomo-heat-wrap > .pomo-heat-top { width: 100%; }
+.pomo-heat-wrap { flex-direction: column; }
+.pomo-heat-row { display: flex; align-items: flex-start; gap: 28px; flex-wrap: wrap; }
+.pomo-heat {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: 16px;
+  grid-template-rows: repeat(7, 16px);
+  gap: 4px;
+  width: max-content;
+}
+.pomo-cell {
+  width: 16px;
+  height: 16px;
+  padding: 0;
+  border: 0;
+  border-radius: 3px;
+  background: rgba(127, 127, 127, 0.16);
+  cursor: pointer;
+  transition: transform 0.12s ease;
+}
+.pomo-cell.lv-1 { background: color-mix(in srgb, var(--primary) 32%, var(--surface)); }
+.pomo-cell.lv-2 { background: color-mix(in srgb, var(--primary) 55%, var(--surface)); }
+.pomo-cell.lv-3 { background: color-mix(in srgb, var(--primary) 78%, var(--surface)); }
+.pomo-cell.lv-4 { background: var(--primary); }
+.pomo-cell:hover, .pomo-cell:focus-visible { transform: scale(1.18); outline: none; box-shadow: 0 0 0 1.5px var(--primary); }
+.pomo-heat-legend { display: flex; align-items: center; gap: 3px; margin-top: 8px; font-size: 11px; color: var(--muted); }
+.pomo-heat-legend i { display: block; width: 11px; height: 11px; border-radius: 2px; background: rgba(127, 127, 127, 0.16); }
+.pomo-heat-legend i.lv-1 { background: color-mix(in srgb, var(--primary) 32%, var(--surface)); }
+.pomo-heat-legend i.lv-2 { background: color-mix(in srgb, var(--primary) 55%, var(--surface)); }
+.pomo-heat-legend i.lv-3 { background: color-mix(in srgb, var(--primary) 78%, var(--surface)); }
+.pomo-heat-legend i.lv-4 { background: var(--primary); }
+.pomo-heat-legend span { margin: 0 2px; }
+
+@media (max-width: 767px) {
+  .pomo-heat { grid-auto-columns: 11px; grid-template-rows: repeat(7, 11px); gap: 2px; }
+  .pomo-cell { width: 11px; height: 11px; }
+}
+
+/* ---------- 今日一签与成就徽章 ---------- */
+.sign-body { padding: 14px 18px 16px; }
+.sign-text {
+  font-size: 17px;
+  line-height: 1.75;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  color: var(--ink);
+  text-wrap: pretty;
+}
+.sign-from { margin-top: 6px; font-size: 12px; color: var(--muted); }
+.sign-yiji { display: flex; gap: 8px; margin-top: 12px; flex-wrap: wrap; }
+.sign-yiji span { padding: 3px 10px; border-radius: 999px; font-size: 12px; line-height: 1.6; }
+.sign-yi { color: var(--primary); background: color-mix(in srgb, var(--primary) 12%, transparent); }
+.sign-ji { color: var(--muted); background: rgba(127, 127, 127, 0.14); }
+
+.badge-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; padding: 14px 16px 16px; }
+.badge-item {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 5px;
+  padding: 10px 8px 9px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  opacity: 0.55;
+}
+.badge-item.is-on {
+  opacity: 1;
+  border-color: color-mix(in srgb, var(--primary) 45%, var(--line));
+  background: color-mix(in srgb, var(--primary) 7%, transparent);
+}
+.badge-ico { font-size: 15px; line-height: 1; color: var(--primary); }
+.badge-name { font-size: 12px; font-weight: 600; color: var(--ink-2); text-align: center; }
+.badge-bar { width: 100%; height: 4px; border-radius: 2px; background: rgba(127, 127, 127, 0.18); overflow: hidden; }
+.badge-bar i { display: block; height: 100%; background: var(--primary); border-radius: 2px; }
+.badge-prog { font-size: 10.5px; color: var(--muted); font-variant-numeric: tabular-nums; }
+
+/* 今日日程卡底部的签条，撑住左列高度 */
+.agenda-sign {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-top: auto;
+  padding: 14px 18px;
+  border-top: 1px dashed var(--line);
+}
+.agenda-sign-main { flex: 1 1 240px; min-width: 0; }
+.agenda-sign .sign-text { font-size: 15px; line-height: 1.6; }
+.agenda-sign .sign-from { margin-top: 3px; font-size: 11.5px; }
+.agenda-sign .sign-yiji { margin-top: 0; }
+.agenda-sign .btn { flex: none; }
+
+.tdy-agenda { display: flex; flex-direction: column; }
+.tdy-agenda > .agenda { flex: 1; }
+.badge-grid .badge-name { font-size: 11.5px; }
+.badge-grid .badge-item { padding: 9px 6px 8px; }
+
+.pomo-heat-side { display: flex; gap: 26px; align-items: baseline; flex-wrap: wrap; }
+.pomo-heat-side > div { display: flex; flex-direction: column; gap: 3px; }
+.pomo-heat-side b { font-size: 18px; font-weight: 650; color: var(--ink); font-variant-numeric: tabular-nums; line-height: 1.1; }
+.pomo-heat-side span { font-size: 11.5px; color: var(--muted); }
+@media (max-width: 767px) {
+  .pomo-heat-side { gap: 18px; }
+  .pomo-heat-side b { font-size: 16px; }
+}
+.pomo-heat-col { display: flex; flex-direction: column; gap: 8px; }
+
+.agenda-gap {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-top: auto;
+  padding: 12px 18px;
+  border-top: 1px dashed var(--line);
+  color: var(--muted);
+  font-size: 12.5px;
+}
+.agenda-gap b { color: var(--ink-2); font-variant-numeric: tabular-nums; }
+.agenda-gap .btn { margin-left: auto; flex: none; }
+/* 有空格提示时，签条不再顶到底部 */
+.agenda-sign { margin-top: 0; }

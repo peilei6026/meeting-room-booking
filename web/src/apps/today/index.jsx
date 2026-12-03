@@ -320,12 +320,14 @@ function TodayPage() {
             <Stat num={weekCount} label="本周场次" sub={weekCount ? '本周已订的会议' : '本周还没有预订会议'} />
           </div>
 
+          <div className="tdy-grid">
           <section className="card tdy-agenda">
               <div className="card-head">
                 <div>
                   <div className="card-title">今日日程</div>
                   <div className="card-sub">会议按时间排序，待办为全天事项</div>
                 </div>
+                <button className="btn btn-sm" type="button" onClick={goBook}>查看时间轴</button>
               </div>
               {sortedMeetings.length === 0 && agendaAllDay.length === 0 ? (
                 <div className="empty"><strong>今天暂无安排</strong><span>会议和待办都会汇总在这里</span></div>
@@ -384,60 +386,6 @@ function TodayPage() {
                 </div>
               )}
           </section>
-
-          <div className="tdy-grid">
-            <section className="card">
-              <div className="card-head">
-                <div>
-                  <div className="card-title">今天的会</div>
-                  <div className="card-sub">按时间排序，灰色为已结束</div>
-                </div>
-                <button className="btn btn-sm" type="button" onClick={goBook}>查看时间轴</button>
-              </div>
-              {sortedMeetings.length === 0 ? (
-                <div className="empty">
-                  <strong>今天没有预订</strong>
-                  <span>要开会就去预订，或者点右上角「去预订」</span>
-                </div>
-              ) : (
-                <div className="agenda">
-                  {sortedMeetings.map((item) => {
-                    const state = meetingState(item, now);
-                    const badge = state === 'now'
-                      ? <span className="badge badge-teal">进行中</span>
-                      : state === 'wait'
-                        ? <span className="badge badge-amber">候补第 {item.queuePosition} 位</span>
-                        : state === 'past'
-                          ? <span className="badge badge-gray">已结束</span>
-                          : <span className="badge badge-blue">待开始</span>;
-                    return (
-                      <div
-                        key={item.id}
-                        className={`agenda-item${state === 'now' ? ' is-now' : ''}${state === 'past' ? ' is-past' : ''}`}
-                      >
-                        <div className="agenda-time">
-                          <div className="agenda-range">{item.startTime}–{item.endTime}</div>
-                          <div className="agenda-hint">
-                            {state === 'now' ? '进行中'
-                              : state === 'past' ? endHint(item, now)
-                                : state === 'wait' ? '候补'
-                                  : meetHint(item, now)}
-                          </div>
-                        </div>
-                        <div className="agenda-main">
-                          <div className="agenda-title" title={item.title}>{item.title}</div>
-                          <div className="agenda-meta">
-                            {item.roomName}{item.roomLocation ? ` · ${item.roomLocation}` : ''}
-                            {item.attendees ? ` · ${item.attendees} 人` : ''}
-                          </div>
-                        </div>
-                        {badge}
-                      </div>
-                    );
-                  })}
-                </div>
-              )}
-            </section>
 
             <div className="tdy-side">
               <section className="card">
@@ -516,10 +464,14 @@ function TodayPage() {
                   </div>
                   <div className="util-hours">
                     {utilHours.map((h) => (
-                      <div className="util-hour" key={h.hour} title={`${String(h.hour).padStart(2, '0')}:00 · ${h.confirmed} 场`}>
-                        <span style={{ height: `${Math.round((h.confirmed / peakMax) * 100)}%` }} />
-                        {h.hour % 3 === 0 ? <em>{h.hour}</em> : null}
+                      <div className={`util-hour${h.confirmed ? ' is-busy' : ''}`} key={h.hour} title={`${String(h.hour).padStart(2, '0')}:00 · ${h.confirmed} 场`}>
+                        <span style={{ height: `${Math.max(6, Math.round((h.confirmed / peakMax) * 100))}%` }} />
                       </div>
+                    ))}
+                  </div>
+                  <div className="util-axis" aria-hidden="true">
+                    {utilHours.map((h) => (
+                      <span key={h.hour}>{h.hour % 2 === 0 ? String(h.hour).padStart(2, '0') : ''}</span>
                     ))}
                   </div>
                   <div className="util-foot">

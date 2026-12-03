@@ -3143,23 +3143,30 @@ textarea:focus {
 .util-hours {
   display: flex;
   gap: 3px;
-  align-items: flex-end;
-  height: 58px;
-  padding: 0 18px 6px;
-  border-bottom: 1px solid var(--line-soft);
+  align-items: stretch;
+  height: 46px;
+  padding: 0 18px;
 }
 .util-hour {
   flex: 1 1 0;
   min-width: 0;
-  height: 100%;
   display: flex;
-  flex-direction: column;
-  justify-content: flex-end;
-  align-items: center;
-  gap: 2px;
+  align-items: flex-end;
+  background: var(--surface-2);
+  border-radius: 4px;
+  overflow: hidden;
 }
-.util-hour span { width: 100%; min-height: 2px; background: var(--primary-soft); border-radius: 3px 3px 0 0; }
-.util-hour em { font-style: normal; font-size: 10px; color: var(--muted); }
+.util-hour span { width: 100%; background: var(--primary-soft); border-radius: 4px; }
+.util-hour.is-busy span { background: var(--primary); }
+.util-axis {
+  display: flex;
+  gap: 3px;
+  padding: 4px 18px 10px;
+  font-size: 10px;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+.util-axis span { flex: 1 1 0; min-width: 0; text-align: center; height: 12px; }
 .util-foot {
   display: flex;
   justify-content: space-between;
@@ -3633,9 +3640,10 @@ table.data td.audit-result .cell-sub { line-height: 1.5; }
 .cal-layout { align-items: stretch; }
 .cal-day-card { display: flex; flex-direction: column; }
 .cal-day-card .card-body { display: flex; flex-direction: column; flex: 1; }
-.cal-day-card .card-body > .empty { flex: 1; display: flex; align-items: center; justify-content: center; }
+.cal-day-card .card-body > .empty { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; }
 .cal-day-card .day-task-list { flex: 1; }
 .cal-day-card .day-task-form { margin-top: auto; }
+.cal-day-card .card-body:not(:has(.empty)):not(:has(.day-task-list)) .day-task-form { margin-top: 0; }
 
 /* 预订统计：进行中是中性状态，不再用报警红 */
 .occ-stat.is-busy b { color: var(--ink); }
@@ -3727,4 +3735,59 @@ table.data thead th { background: var(--surface-2); }
 @media (max-width: 760px) {
   .pomo-body { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
   .pomo-num { font-size: 20px; }
+}
+
+/* 日历页：番茄按钮与折叠表单 */
+.pomo-actions-inline { display: flex; align-items: center; gap: 10px; }
+.pomo-live { font-size: 12px; font-weight: 600; color: var(--primary); font-variant-numeric: tabular-nums; }
+.cal-day-actions { display: flex; align-items: center; gap: 10px; }
+.empty-actions { display: flex; gap: 8px; justify-content: center; margin-top: 12px; }
+
+/* ---------- 列表清除与窄屏折叠（第 6、7、8 条优化） ---------- */
+.input-wrap { position: relative; display: flex; align-items: center; width: 100%; }
+.input-wrap .input { width: 100%; padding-right: 30px; }
+.input-clear {
+  position: absolute;
+  right: 6px;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 22px;
+  height: 22px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--muted);
+  font-size: 15px;
+  line-height: 1;
+  cursor: pointer;
+}
+.input-clear:hover { background: rgba(127, 127, 127, 0.16); color: var(--ink); }
+.input-clear:focus-visible { outline: 2px solid var(--brand); outline-offset: 1px; }
+
+.card-fold {
+  margin-left: auto;
+  flex: none;
+  padding: 4px 10px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: transparent;
+  color: var(--ink-2);
+  font-size: 12px;
+  cursor: pointer;
+}
+.card-fold:hover { color: var(--ink); border-color: var(--brand); }
+.card.is-collapsed > *:not(.card-head) { display: none; }
+.card.is-collapsed > .card-head { border-bottom: 0; padding-bottom: 14px; }
+
+.qt-col.is-active { box-shadow: inset 0 0 0 2px var(--brand); }
+.qt-col.is-active .qt-col-title { color: var(--brand); }
+
+@media (max-width: 767px) {
+  .pomo-card .card-head { flex-wrap: wrap; row-gap: 8px; }
+  .pomo-card .pomo-actions-inline { width: 100%; }
+  .pomo-card .pomo-actions-inline .btn { flex: 1 1 auto; }
+  .pomo-card .pomo-live { margin-right: auto; }
 }

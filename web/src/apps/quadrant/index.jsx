@@ -229,6 +229,7 @@ function QuadrantPage() {
   const [editing, setEditing] = useState(null);
   const [openDone, setOpenDone] = useState({});
   const [dragOver, setDragOver] = useState(null);
+  const [activeCol, setActiveCol] = useState(null);
   const titleRef = useRef(null);
   const draggingRef = useRef(false);
 
@@ -249,6 +250,58 @@ function QuadrantPage() {
       alive = false;
     };
   }, []);
+
+  useEffect(() => {
+    const onKey = (e) => {
+      const t = e.target;
+      if (t && t.closest && t.closest('input, textarea, select, [contenteditable="true"]')) return;
+      if (document.querySelector('.modal-mask')) return;
+      const key = e.key;
+      if (!['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Enter'].includes(key)) return;
+      if (key === 'Enter') {
+        if (!activeCol) return;
+        e.preventDefault();
+        const btn = document.querySelector(`.qt-col[data-quadrant="${activeCol}"] .qt-add`);
+        if (btn) btn.focus();
+        return;
+      }
+      e.preventDefault();
+      if (!activeCol) {
+        setActiveCol(1);
+        return;
+      }
+      // 按实际排版找最近的列，桌面四列一行、手机单列都能用
+      const dir = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[key];
+      if (!dir) return;
+      const cols = Array.from(document.querySelectorAll('.qt-col')).map((el) => ({
+        id: Number(el.dataset.quadrant),
+        r: el.getBoundingClientRect(),
+      }));
+      const cur = cols.find((c) => c.id === activeCol);
+      if (!cur) return;
+      let best = null;
+      let bestScore = Infinity;
+      cols.forEach((c) => {
+        if (c.id === cur.id) return;
+        const dx = (c.r.left + c.r.width / 2) - (cur.r.left + cur.r.width / 2);
+        const dy = (c.r.top + c.r.height / 2) - (cur.r.top + cur.r.height / 2);
+        const along = dir[0] ? dx * dir[0] : dy * dir[1];
+        if (along <= 1) return;
+        const cross = dir[0] ? Math.abs(dy) : Math.abs(dx);
+        const score = along + cross * 2;
+        if (score < bestScore) { bestScore = score; best = c.id; }
+      });
+      if (best) setActiveCol(best);
+    };
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
+  }, [activeCol]);
+
+  useEffect(() => {
+    if (!activeCol) return;
+    const el = document.querySelector(`.qt-col[data-quadrant="${activeCol}"]`);
+    if (el) el.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+  }, [activeCol]);
 
   const todayStart = dayStart(Date.now());
   const q = query.trim().toLowerCase();
@@ -381,7 +434,13 @@ function QuadrantPage() {
           const todo = visible.filter((i) => i.quadrant === quad.id && !i.done).sort(order);
           const done = visible.filter((i) => i.quadrant === quad.id && i.done).sort(order);
           return (
-            <section className="qt-col" data-quadrant={quad.id} aria-label={quad.title} key={quad.id}>
+            <section
+              className={`qt-col${activeCol === quad.id ? ' is-active' : ''}`}
+              data-quadrant={quad.id}
+              aria-label={quad.title}
+              tabIndex={-1}
+              key={quad.id}
+            >
               <header className="qt-col-head">
                 <span className="qt-mark" />
                 <div className="qt-col-name">

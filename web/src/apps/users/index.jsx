@@ -222,7 +222,12 @@ function UsersPage() {
           <div className="filter-bar filter-users">
             <div className="field grow">
               <label>搜索</label>
-              <input className="input" placeholder="姓名 / 手机号 / 部门" value={keyword} onChange={(e) => setKeyword(e.target.value)} />
+              <div className="input-wrap">
+                <input className="input" placeholder="姓名 / 手机号 / 部门" value={keyword} onChange={(e) => setKeyword(e.target.value)} />
+                {keyword ? (
+                  <button className="input-clear" type="button" aria-label="清除搜索" onClick={() => setKeyword('')}>×</button>
+                ) : null}
+              </div>
             </div>
             <div className="field">
               <label>角色</label>
@@ -242,7 +247,7 @@ function UsersPage() {
               </select>
             </div>
             <div className="field actions">
-              <button className="btn btn-sm" type="button" onClick={() => { setKeyword(''); setRoleFilter(''); setStatusFilter(''); }}>重置筛选</button>
+              <button className="btn btn-sm btn-ghost" type="button" onClick={() => { setKeyword(''); setRoleFilter(''); setStatusFilter(''); }}>重置筛选</button>
             </div>
           </div>
         </div>
@@ -288,7 +293,15 @@ function UsersPage() {
                   </td>
                 </tr>
               )) : (
-                <tr><td colSpan={6} data-label=""><div className="empty"><strong>没有匹配的用户</strong>调整搜索或筛选条件后重试</div></td></tr>
+                <tr><td colSpan={6} data-label="">
+                  <div className="empty">
+                    <strong>没有匹配的用户</strong>
+                    <span>调整搜索或筛选条件后重试</span>
+                    <div className="empty-actions">
+                      <button className="btn btn-sm" type="button" onClick={() => { setKeyword(''); setRoleFilter(''); setStatusFilter(''); }}>清除筛选</button>
+                    </div>
+                  </div>
+                </td></tr>
               )}
             </tbody>
           </table>

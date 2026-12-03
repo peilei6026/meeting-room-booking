@@ -719,7 +719,6 @@
             <div class="pomo-bar" aria-hidden="true"><span id="pomo-progress"></span></div>
             <div class="pomo-actions">
               <button class="btn btn-sm btn-primary" id="pomo-toggle" type="button">开始</button>
-              <button class="btn btn-sm btn-ghost" id="pomo-reset" type="button">重置</button>
             </div>
           </div>` : ''}
           <div class="sidebar-foot">
@@ -817,6 +816,12 @@
     if (toggle) toggle.textContent = pomo.running ? '暂停' : '开始';
     const box = $('#pomo');
     if (box) box.classList.toggle('is-running', pomo.running);
+    try {
+      document.dispatchEvent(new CustomEvent('mrb:pomodoro-state', {
+        detail: { phase: pomo.phase, running: pomo.running, left: pomo.running ? pomoLeft() : pomo.remain },
+        bubbles: true,
+      }));
+    } catch (err) { /* 事件派发失败不影响计时 */ }
   }
 
   function pomoFinish() {
@@ -841,34 +846,33 @@
     pomoRender();
   }
 
+  function pomoToggle() {
+    if (pomo.running) {
+      pomo.remain = pomoLeft();
+      pomo.running = false;
+    } else {
+      pomo.endAt = Date.now() + pomo.remain;
+      pomo.running = true;
+    }
+    pomoSave();
+    pomoRender();
+  }
+
+  function pomoReset() {
+    pomo.running = false;
+    pomo.phase = 'work';
+    pomo.remain = pomoTotal();
+    pomo.endAt = 0;
+    pomoSave();
+    pomoRender();
+  }
+
   function wirePomodoro() {
     if (!POMO_PHASES[pomo.phase]) pomo.phase = 'work';
     pomoRestore();
     const toggle = $('#pomo-toggle');
-    const reset = $('#pomo-reset');
-    if (!toggle || !reset) return;
-
-    toggle.addEventListener('click', () => {
-      if (pomo.running) {
-        pomo.remain = pomoLeft();
-        pomo.running = false;
-      } else {
-        pomo.endAt = Date.now() + pomo.remain;
-        pomo.running = true;
-      }
-      pomoSave();
-      pomoRender();
-    });
-
-    reset.addEventListener('click', () => {
-      pomo.running = false;
-      pomo.phase = 'work';
-      pomo.remain = pomoTotal();
-      pomo.endAt = 0;
-      pomoSave();
-      pomoRender();
-    });
-
+    if (toggle) toggle.addEventListener('click', pomoToggle);
+    window.MRB_POMO = { toggle: pomoToggle, reset: pomoReset };
     if (pomo.timer) clearInterval(pomo.timer);
     pomo.timer = setInterval(pomoTick, 1000);
     pomoRender();

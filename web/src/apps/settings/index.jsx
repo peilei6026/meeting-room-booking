@@ -59,6 +59,8 @@ function SettingsPage() {
   const [settings, setSettings] = useState(savedSettings);
   const [backup, setBackup] = useState(null);
   const [me, setMe] = useState(null);
+  const [isNarrow, setIsNarrow] = useState(() => (typeof window !== 'undefined' && window.matchMedia('(max-width: 767px)').matches));
+  const [folded, setFolded] = useState({ features: true, appearance: true, backup: true });
   const [err, setErr] = useState('');
   const [form, setForm] = useState(null);
   const [busy, setBusy] = useState(false);
@@ -163,6 +165,29 @@ function SettingsPage() {
   }
 
   /** 外观即时生效：先应用本地主题，再落库，失败回滚到服务端值 */
+  useEffect(() => {
+    const mq = window.matchMedia('(max-width: 767px)');
+    const onChange = (e) => setIsNarrow(e.matches);
+    mq.addEventListener('change', onChange);
+    return () => mq.removeEventListener('change', onChange);
+  }, []);
+
+  /** 窄屏把长卡默认收起，点标题右侧按钮展开，避免一屏塞满表单 */
+  function foldBtn(key) {
+    if (!isNarrow) return null;
+    const closed = folded[key];
+    return (
+      <button
+        className="card-fold"
+        type="button"
+        aria-expanded={!closed}
+        onClick={() => setFolded((v) => ({ ...v, [key]: !v[key] }))}
+      >
+        {closed ? '展开' : '收起'}
+      </button>
+    );
+  }
+
   async function applyThemePref(patch) {
     const next = { ...prefs, ...patch };
     setPrefs(next);
@@ -307,10 +332,11 @@ function SettingsPage() {
           </p>
         </div>
 
-        <div className="card" style={{ gridColumn: '1 / -1' }}>
+        <div className={`card${isNarrow && folded.features ? ' is-collapsed' : ''}`} style={{ gridColumn: '1 / -1' }}>
           <div className="card-head">
             <div className="card-title">功能开关</div>
             <span className="hint">关掉的功能会从界面隐藏，接口也会拒绝调用</span>
+            {foldBtn('features')}
           </div>
           <form onSubmit={saveFeatures}>
             <div className="card-body">
@@ -368,10 +394,11 @@ function SettingsPage() {
           </div>
         </div>
 
-        <div className="card" style={{ gridColumn: '1 / -1' }}>
+        <div className={`card${isNarrow && folded.appearance ? ' is-collapsed' : ''}`} style={{ gridColumn: '1 / -1' }}>
           <div className="card-head">
             <div className="card-title">外观偏好</div>
             <span className="hint">点一下立即生效并保存，没有保存按钮；新成员默认沿用同一套</span>
+            {foldBtn('appearance')}
           </div>
           <div className="card-body">
             <div className="appearance-block">
@@ -463,9 +490,10 @@ function SettingsPage() {
           </form>
         </div>
 
-        <div className="card" style={{ gridColumn: '1 / -1' }}>
+        <div className={`card${isNarrow && folded.backup ? ' is-collapsed' : ''}`} style={{ gridColumn: '1 / -1' }}>
           <div className="card-head">
             <div className="card-title">数据备份</div>
+            {foldBtn('backup')}
             <button className="btn btn-sm" type="button" disabled={readonly || busy} onClick={runBackup}>
               {busy ? '备份中…' : '立即备份'}
             </button>

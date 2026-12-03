@@ -37,6 +37,8 @@ function CalendarPage() {
   const [note, setNote] = useState('');
   const [loading, setLoading] = useState(true);
   const [pomo, setPomo] = useState(null);
+  const [pomoRun, setPomoRun] = useState(null);
+  const [formOpen, setFormOpen] = useState(false);
 
   async function loadMonth(year, month) {
     try {
@@ -71,12 +73,39 @@ function CalendarPage() {
     };
     loadPomo();
     const onFocusDone = () => loadPomo();
+    const onState = (e) => setPomoRun(e.detail || null);
     document.addEventListener('mrb:pomodoro', onFocusDone);
+    document.addEventListener('mrb:pomodoro-state', onState);
     return () => {
       alive = false;
       document.removeEventListener('mrb:pomodoro', onFocusDone);
+      document.removeEventListener('mrb:pomodoro-state', onState);
     };
   }, []);
+
+  useEffect(() => {
+    const onKey = (e) => {
+      const tag = (e.target && e.target.tagName) || '';
+      if (/INPUT|TEXTAREA|SELECT/.test(tag)) return;
+      if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
+        e.preventDefault();
+        shiftDay(e.key === 'ArrowRight' ? 1 : -1);
+      } else if (e.key === 'PageUp' || e.key === 'PageDown') {
+        e.preventDefault();
+        shiftMonth(e.key === 'PageDown' ? 1 : -1);
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [selected]);
+
+  function shiftDay(delta) {
+    const d = new Date(`${selected}T12:00:00`);
+    d.setDate(d.getDate() + delta);
+    setSelected(`${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`);
+    setView({ y: d.getFullYear(), m: d.getMonth() + 1 });
+  }
 
   function shiftMonth(delta) {
     setView((prev) => {
@@ -105,6 +134,7 @@ function CalendarPage() {
       });
       setTitle('');
       setNote('');
+      setFormOpen(false);
       toast('已添加待办', 'success');
       loadTasks(selected);
       loadMonth(y, m);
@@ -148,8 +178,24 @@ function CalendarPage() {
 
       <div className="card pomo-card">
         <div className="card-head">
-          <div className="card-title">番茄时间</div>
-          <span className="hint">侧边栏每完成一个 25 分钟专注，这里自动累计</span>
+          <div>
+            <div className="card-title">番茄时间</div>
+            <div className="card-sub">侧边栏每完成一个 25 分钟专注，这里自动累计</div>
+          </div>
+          <div className="pomo-actions-inline">
+            {pomoRun && pomoRun.running ? (
+              <span className="pomo-live">
+                专注中 {Math.floor(pomoRun.left / 60000)}:{pad2(Math.floor((pomoRun.left % 60000) / 1000))}
+              </span>
+            ) : null}
+            <button
+              className={`btn btn-sm${pomoRun && pomoRun.running ? '' : ' btn-primary'}`}
+              type="button"
+              onClick={() => { if (window.MRB_POMO) window.MRB_POMO.toggle(); }}
+            >
+              {pomoRun && pomoRun.running ? '暂停' : '开始一个番茄'}
+            </button>
+          </div>
         </div>
         <div className="card-body pomo-body">
           <div className="pomo-metric">
@@ -215,13 +261,27 @@ function CalendarPage() {
         <div className="card cal-day-card">
           <div className="card-head">
             <div className="card-title">{dateLabel(selected)}</div>
-            <span className="hint">{doneCount}/{tasks.length} 已完成</span>
+            <div className="cal-day-actions">
+              <span className="hint">{doneCount}/{tasks.length} 已完成</span>
+              <button className="btn btn-sm" type="button" onClick={() => setFormOpen((v) => !v)}>
+                {formOpen ? '收起' : '添加待办'}
+              </button>
+            </div>
           </div>
           <div className="card-body">
             {loading ? (
               <div className="empty">正在加载…</div>
             ) : tasks.length === 0 ? (
-              <div className="empty">这一天还没有待办，在下方添加第一条吧</div>
+              formOpen ? null : (
+              <div className="empty">
+                <strong>这一天还没有待办</strong>
+                <span>手动加一条，或从四象限挑一件今天要做的事</span>
+                <div className="empty-actions">
+                  <button className="btn btn-sm btn-primary" type="button" onClick={() => setFormOpen(true)}>添加待办</button>
+                  <button className="btn btn-sm" type="button" onClick={() => { location.hash = '#/quadrant'; }}>去四象限</button>
+                </div>
+              </div>
+              )
             ) : (
               <div className="day-task-list">
                 {tasks.map((task) => (
@@ -242,6 +302,7 @@ function CalendarPage() {
               </div>
             )}
 
+            {formOpen ? (
             <form className="day-task-form" onSubmit={addTask} style={{ flexDirection: 'column' }}>
               <input
                 className="input"
@@ -259,6 +320,7 @@ function CalendarPage() {
                 <button type="submit" className="btn btn-primary" disabled={!title.trim()}>添加待办</button>
               </div>
             </form>
+            ) : null}
           </div>
         </div>
       </div>

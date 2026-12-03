@@ -127,7 +127,12 @@ function AuditPage() {
             </div>
             <div className="field grow">
               <label>操作人</label>
-              <input className="input" placeholder="姓名或 open_id" value={draft.actor} onChange={field('actor')} />
+              <div className="input-wrap">
+                <input className="input" placeholder="姓名或 open_id" value={draft.actor} onChange={field('actor')} />
+                {draft.actor ? (
+                  <button className="input-clear" type="button" aria-label="清除操作人" onClick={() => setDraft((v) => ({ ...v, actor: '' }))}>×</button>
+                ) : null}
+              </div>
             </div>
             <div className="field">
               <label>模块</label>
@@ -150,7 +155,7 @@ function AuditPage() {
             </div>
             <div className="field actions">
               <button className="btn btn-primary" type="button" onClick={apply}>查询</button>
-              <button className="btn" type="button" onClick={reset}>重置</button>
+              <button className="btn btn-ghost" type="button" onClick={reset}>重置</button>
             </div>
           </div>
         </div>
@@ -213,7 +218,14 @@ function AuditPage() {
                 <tr><td colSpan={7} data-label="">
                   <div className="empty">
                     <strong>{state.loading ? '正在加载…' : '没有匹配的审计记录'}</strong>
-                    {state.loading ? '' : '调整筛选条件后重试'}
+                    {state.loading ? '' : (
+                      <>
+                        <span>调整筛选条件后重试</span>
+                        <div className="empty-actions">
+                          <button className="btn btn-sm" type="button" onClick={reset}>清除筛选</button>
+                        </div>
+                      </>
+                    )}
                   </div>
                 </td></tr>
               )}

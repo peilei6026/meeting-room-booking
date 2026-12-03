@@ -187,7 +187,7 @@ function RoomsPage() {
           <div className="card-title">全部会议室</div>
           <div className="badge badge-gray">启用 {active} · 停用 {rooms.length - active}</div>
         </div>
-        <div className="table-wrap">
+        <div className="table-wrap" role="region" aria-label="会议室列表" tabIndex={0}>
           <table className="data">
             <thead>
               <tr>
@@ -202,23 +202,23 @@ function RoomsPage() {
             <tbody>
               {rooms.length ? rooms.map((room) => (
                 <tr key={room.id}>
-                  <td>
+                  <td data-label="会议室">
                     <div className="cell-title">{room.name}</div>
                     <div className="cell-sub">{room.location || '未填写位置'}</div>
                   </td>
-                  <td className="num">{room.capacity ? `${room.capacity} 人` : '—'}</td>
-                  <td>
+                  <td className="num" data-label="容纳">{room.capacity ? `${room.capacity} 人` : '—'}</td>
+                  <td data-label="设备">
                     <div className="chip-row">
                       {(room.equipment || []).length
                         ? room.equipment.map((e) => <span className="tag" key={e}>{e}</span>)
                         : '—'}
                     </div>
                   </td>
-                  <td>{room.openStart}–{room.openEnd}</td>
-                  <td>{room.status === 'active'
+                  <td data-label="开放时段">{room.openStart}–{room.openEnd}</td>
+                  <td data-label="状态">{room.status === 'active'
                     ? <span className="badge badge-green">启用</span>
                     : <span className="badge badge-gray">停用</span>}</td>
-                  <td className="actions">
+                  <td className="actions" data-label="">
                     <div className="row-actions">
                       <button className="btn btn-sm" type="button" onClick={() => setEditing({ room })}>编辑</button>
                       {room.status === 'active'
@@ -228,7 +228,7 @@ function RoomsPage() {
                   </td>
                 </tr>
               )) : (
-                <tr><td colSpan={6}><div className="empty"><strong>暂无会议室</strong>点击右上角新增</div></td></tr>
+                <tr><td colSpan={6} data-label=""><div className="empty"><strong>暂无会议室</strong>点击右上角新增</div></td></tr>
               )}
             </tbody>
           </table>

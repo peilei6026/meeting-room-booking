@@ -116,7 +116,7 @@ function AuditPage() {
 
       <div className="card" style={{ marginBottom: 16 }}>
         <div className="card-body">
-          <div className="filter-bar">
+          <div className="filter-bar filter-audit">
             <div className="field">
               <label>开始日期</label>
               <input className="input" type="date" value={draft.from} onChange={field('from')} />
@@ -157,7 +157,7 @@ function AuditPage() {
       </div>
 
       <div className="card">
-        <div className="table-wrap">
+        <div className="table-wrap" role="region" aria-label="审计记录" tabIndex={0}>
           <table className="data">
             <thead>
               <tr>
@@ -173,20 +173,20 @@ function AuditPage() {
             <tbody>
               {state.items.length ? state.items.map((row) => (
                 <tr key={row.id}>
-                  <td className="cell-sub" style={{ whiteSpace: 'nowrap' }}>{row.atText}</td>
-                  <td>
+                  <td className="cell-sub" data-label="时间" style={{ whiteSpace: 'nowrap' }}>{row.atText}</td>
+                  <td data-label="操作人">
                     <div className="cell-line">
                       <span className="cell-title" style={{ fontSize: 12.5 }}>{row.actorName || '—'}</span>
                       {row.actorRole ? <span className="cell-sub">· {row.actorRole}</span> : null}
                     </div>
                   </td>
-                  <td>
+                  <td data-label="模块/动作">
                     <div className="cell-line">
                       <span>{MODULE_LABELS[row.module] || row.module}</span>
                       <span className="cell-sub">· {ACTION_LABELS[row.action] || row.action}</span>
                     </div>
                   </td>
-                  <td>
+                  <td data-label="操作对象">
                     <div className="cell-line">
                       <span className="cell-title" style={{ fontSize: 12.5 }}>{row.targetLabel || '—'}</span>
                       {(row.targetType || row.targetId) ? (
@@ -194,7 +194,7 @@ function AuditPage() {
                       ) : null}
                     </div>
                   </td>
-                  <td className="audit-result">
+                  <td className="audit-result" data-label="结果">
                     {row.result === 'success'
                       ? <span className="badge badge-green">成功</span>
                       : (
@@ -204,13 +204,13 @@ function AuditPage() {
                         </span>
                       )}
                   </td>
-                  <td className="cell-sub">
+                  <td className="cell-sub" data-label="来源">
                     <span className="cell-line">{row.source} · {row.ip}</span>
                   </td>
-                  <td className="actions"><button className="btn btn-sm" type="button" onClick={() => setDetail(row)}>详情</button></td>
+                  <td className="actions" data-label=""><button className="btn btn-sm" type="button" onClick={() => setDetail(row)}>详情</button></td>
                 </tr>
               )) : (
-                <tr><td colSpan={7}>
+                <tr><td colSpan={7} data-label="">
                   <div className="empty">
                     <strong>{state.loading ? '正在加载…' : '没有匹配的审计记录'}</strong>
                     {state.loading ? '' : '调整筛选条件后重试'}

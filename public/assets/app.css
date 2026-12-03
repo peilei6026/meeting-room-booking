@@ -2178,7 +2178,7 @@ table.data tbody tr:hover td {
   align-items: center;
   gap: 20px;
   flex-wrap: wrap;
-  padding: 18px 22px 30px;
+  padding: 18px 22px;
   margin-bottom: 0;
   border-radius: 18px;
   background: linear-gradient(120deg, var(--grad-from) 0%, var(--grad-to) 58%, var(--primary-strong) 100%);
@@ -2267,10 +2267,7 @@ table.data tbody tr:hover td {
   grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 16px;
   align-items: stretch;
-  /* 四列卡片上移压住 hero 下沿，跨两种背景交界，形成层次 */
-  margin-top: -16px;
-  position: relative;
-  z-index: 1;
+  margin-top: 0;
 }
 
 .qt-col {
@@ -2278,7 +2275,7 @@ table.data tbody tr:hover td {
   --qt-tint: #eff6ff;
   display: flex;
   flex-direction: column;
-  min-height: 280px;
+  min-height: clamp(300px, calc(100vh - 260px), 780px);
   max-height: clamp(360px, calc(100vh - 300px), 900px);
   background: var(--surface);
   border: 1px solid rgba(16, 24, 40, 0.07);
@@ -2533,7 +2530,15 @@ table.data tbody tr:hover td {
   padding: 14px 8px 10px;
   text-align: center;
   font-size: 11.5px;
-  color: #a7b2c1;
+  color: var(--muted);
+}
+/* 空列时提示居中，避免卡片拉高后提示吊在顶部 */
+.qt-list > .qt-empty:only-child {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 100%;
+  font-size: 12.5px;
 }
 
 @media (max-width: 1179px) {
@@ -2543,7 +2548,7 @@ table.data tbody tr:hover td {
 
 @media (max-width: 767px) {
   .qt-board { grid-template-columns: 1fr; }
-  .qt-col { height: auto; min-height: 0; }
+  .qt-col { height: auto; min-height: 0; max-height: none; }
   .qt-list { overflow: visible; }
   .qt-hero { padding: 16px; gap: 14px; }
   .qt-hero-form { flex-wrap: wrap; }
@@ -2742,9 +2747,10 @@ table.data tbody tr:hover td {
 }
 
 @media (max-width: 767px) {
-  .qt-tools { flex-wrap: wrap; gap: 10px; }
+  .qt-tools { flex-wrap: wrap; gap: 8px 10px; margin: 12px 0 10px; }
   .qt-search { width: 100%; }
-  .qt-stats { margin-left: 0; flex-wrap: wrap; row-gap: 6px; }
+  .qt-sort-hint { display: none; }
+  .qt-stats { width: 100%; margin-left: 0; justify-content: space-between; gap: 8px; }
 }
 
 /* ============ 视觉统一：配色与层次 ============ */
@@ -3571,28 +3577,49 @@ textarea:focus {
 
 /* ---------- 界面细节统一 ---------- */
 /* 审计筛选：一行铺平，按钮横排并和输入框等高 */
-.filter-bar {
+.filter-audit {
   display: grid;
   grid-template-columns: 132px 132px minmax(150px, 1.4fr) 132px 112px minmax(150px, 1.4fr) auto;
   gap: 12px;
   align-items: end;
 }
-.filter-bar .field,
-.filter-bar .field.grow { flex: none; min-width: 0; }
-.filter-bar .field.actions {
+.filter-audit .field,
+.filter-audit .field.grow { flex: none; min-width: 0; }
+.filter-audit .field.actions {
   margin-left: 0;
   display: flex;
   flex-direction: row;
   align-items: end;
   gap: 8px;
 }
-.filter-bar .field.actions .btn { height: 36px; }
+.filter-audit .field.actions .btn { height: 36px; }
 @media (max-width: 1024px) {
-  .filter-bar { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-  .filter-bar .field.actions { grid-column: 1 / -1; justify-content: flex-end; }
+  .filter-audit { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .filter-audit .field.actions { grid-column: 1 / -1; justify-content: flex-end; }
 }
 @media (max-width: 760px) {
-  .filter-bar { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .filter-audit { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+/* 用户筛选：搜索占主导，其余等宽，一行排齐 */
+.filter-users {
+  display: grid;
+  grid-template-columns: minmax(240px, 1fr) 150px 150px auto;
+  gap: 12px;
+  align-items: end;
+}
+.filter-users .field,
+.filter-users .field.grow { flex: none; min-width: 0; }
+.filter-users .field.actions {
+  margin-left: 0;
+  display: flex;
+  align-items: end;
+}
+.filter-users .field.actions .btn { height: 36px; }
+@media (max-width: 760px) {
+  .filter-users { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .filter-users .field.grow { grid-column: 1 / -1; }
+  .filter-users .field.actions { grid-column: 1 / -1; justify-content: flex-end; }
 }
 
 /* 审计结果列：失败原因给足宽度，别挤成竖条 */
@@ -3613,14 +3640,60 @@ table.data td.audit-result .cell-sub { line-height: 1.5; }
 /* 预订统计：进行中是中性状态，不再用报警红 */
 .occ-stat.is-busy b { color: var(--ink); }
 
-/* 手机端审计表：藏掉次要列，姓名/模块不竖排断字 */
-@media (max-width: 760px) {
-  table.data thead th:nth-child(4),
-  table.data tbody td:nth-child(4),
-  table.data thead th:nth-child(6),
-  table.data tbody td:nth-child(6) { display: none; }
-  table.data td .cell-line,
-  table.data td .cell-sub { white-space: nowrap; }
-  table.data td.audit-result { min-width: 0; max-width: none; }
-  table.data td.audit-result .cell-sub { white-space: normal; }
+
+/* ---------- 现代 Web 指南落地 ---------- */
+/* 1. color-scheme：让原生控件、滚动条、初始画布跟随主题，避免白闪 */
+:root {
+  color-scheme: light;
+  accent-color: var(--primary);
+  scrollbar-color: color-mix(in srgb, var(--ink) 28%, transparent) transparent;
+}
+[data-theme="dark"] { color-scheme: dark; }
+
+/* 2. 标题与短文案均衡断行，避免最后一行只剩一个字 */
+h1, h2, h3, .card-title, .qt-hero-title, .agenda-title, .cell-title {
+  text-wrap: balance;
+}
+body { text-wrap: pretty; }
+
+/* 3. 数据表：容器查询 + 吸顶表头；窄容器直接堆叠成卡片 */
+.table-wrap {
+  container-type: inline-size;
+  max-inline-size: 100%;
+}
+table.data { border-collapse: separate; border-spacing: 0; }
+table.data thead { position: sticky; inset-block-start: 0; z-index: 2; }
+table.data thead th { background: var(--surface-2); }
+
+@container (width < 640px) {
+  table.data, table.data thead, table.data tbody,
+  table.data tr, table.data td { display: block; }
+  table.data thead { display: none; }
+  table.data tr {
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    padding: 10px 12px;
+    margin-block-end: 10px;
+    background: var(--surface);
+  }
+  table.data tr:hover td { background: transparent; }
+  table.data td {
+    border: none;
+    padding: 4px 0;
+    display: flex;
+    align-items: baseline;
+    gap: 10px;
+    white-space: normal;
+  }
+  table.data td[data-label]:not([data-label=""])::before {
+    content: attr(data-label);
+    flex: 0 0 64px;
+    color: var(--muted);
+    font-size: 12px;
+    font-weight: 600;
+  }
+  table.data td.actions { justify-content: flex-end; padding-top: 8px; }
+  table.data td.actions::before { content: none; }
+  table.data td.audit-result { max-width: none; }
+  table.data td.num { text-align: left; }
 }

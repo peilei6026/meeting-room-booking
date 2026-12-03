@@ -219,7 +219,7 @@ function UsersPage() {
           <div className="badge badge-gray">共 {counts.all} 人 · 启用 {counts.active} · 待分配 {counts.pending}</div>
         </div>
         <div className="card-body">
-          <div className="filter-bar">
+          <div className="filter-bar filter-users">
             <div className="field grow">
               <label>搜索</label>
               <input className="input" placeholder="姓名 / 手机号 / 部门" value={keyword} onChange={(e) => setKeyword(e.target.value)} />
@@ -246,7 +246,7 @@ function UsersPage() {
             </div>
           </div>
         </div>
-        <div className="table-wrap">
+        <div className="table-wrap" role="region" aria-label="用户列表" tabIndex={0}>
           <table className="data">
             <thead>
               <tr>
@@ -261,7 +261,7 @@ function UsersPage() {
             <tbody>
               {filtered.length ? filtered.map((u) => (
                 <tr key={u.id}>
-                  <td>
+                  <td data-label="用户">
                     <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
                       <div className="avatar" style={{ width: 30, height: 30, fontSize: 12 }}>{(u.name || '?').slice(0, 1)}</div>
                       <div>
@@ -270,17 +270,17 @@ function UsersPage() {
                       </div>
                     </div>
                   </td>
-                  <td><span className="cell-sub" style={{ fontFamily: 'monospace' }}>{u.phone || '—'}</span></td>
-                  <td>{u.roleName
+                  <td data-label="手机号"><span className="cell-sub" style={{ fontFamily: 'monospace' }}>{u.phone || '—'}</span></td>
+                  <td data-label="角色">{u.roleName
                     ? <span className="badge badge-teal">{u.roleName}</span>
                     : <span className="badge badge-amber">未分配</span>}</td>
-                  <td>{u.status === 'active'
+                  <td data-label="状态">{u.status === 'active'
                     ? <span className="badge badge-green">启用</span>
                     : u.status === 'pending'
                       ? <span className="badge badge-amber">待分配</span>
                       : <span className="badge badge-gray">停用</span>}</td>
-                  <td className="cell-sub">{u.lastLoginAt ? fmtDateTime(u.lastLoginAt) : '从未登录'}</td>
-                  <td className="actions">
+                  <td className="cell-sub" data-label="最近登录">{u.lastLoginAt ? fmtDateTime(u.lastLoginAt) : '从未登录'}</td>
+                  <td className="actions" data-label="">
                     <div className="row-actions">
                       <button className="btn btn-sm" type="button" onClick={() => setEditing({ user: u })}>编辑</button>
                       <button className="btn btn-sm btn-danger" type="button" onClick={() => setPendingDel(u)}>删除</button>
@@ -288,7 +288,7 @@ function UsersPage() {
                   </td>
                 </tr>
               )) : (
-                <tr><td colSpan={6}><div className="empty"><strong>没有匹配的用户</strong>调整搜索或筛选条件后重试</div></td></tr>
+                <tr><td colSpan={6} data-label=""><div className="empty"><strong>没有匹配的用户</strong>调整搜索或筛选条件后重试</div></td></tr>
               )}
             </tbody>
           </table>

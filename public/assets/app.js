@@ -826,6 +826,11 @@
     pomo.endAt = Date.now() + pomo.remain;
     pomo.running = true;
     toast(finished === 'work' ? '专注结束，休息 5 分钟' : '休息结束，开始下一个番茄', 'success');
+    if (finished === 'work') {
+      const minutes = POMO_PHASES.work.minutes;
+      api('/pomodoro/sessions', { method: 'POST', body: { minutes } }).catch(() => {});
+      document.dispatchEvent(new CustomEvent('mrb:pomodoro', { detail: { minutes }, bubbles: true }));
+    }
     pomoSave();
     pomoRender();
   }

@@ -36,6 +36,7 @@ function CalendarPage() {
   const [title, setTitle] = useState('');
   const [note, setNote] = useState('');
   const [loading, setLoading] = useState(true);
+  const [pomo, setPomo] = useState(null);
 
   async function loadMonth(year, month) {
     try {
@@ -62,6 +63,20 @@ function CalendarPage() {
     loadTasks(selected);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [y, m, selected]);
+
+  useEffect(() => {
+    let alive = true;
+    const loadPomo = () => {
+      api('/pomodoro/stats').then((data) => { if (alive) setPomo(data); }).catch(() => {});
+    };
+    loadPomo();
+    const onFocusDone = () => loadPomo();
+    document.addEventListener('mrb:pomodoro', onFocusDone);
+    return () => {
+      alive = false;
+      document.removeEventListener('mrb:pomodoro', onFocusDone);
+    };
+  }, []);
 
   function shiftMonth(delta) {
     setView((prev) => {
@@ -128,6 +143,31 @@ function CalendarPage() {
         <div>
           <h1>日历待办</h1>
           <p className="sub">按日期记录每天要做的事，勾选完成后自动归档到当月统计</p>
+        </div>
+      </div>
+
+      <div className="card pomo-card">
+        <div className="card-head">
+          <div className="card-title">番茄时间</div>
+          <span className="hint">侧边栏每完成一个 25 分钟专注，这里自动累计</span>
+        </div>
+        <div className="card-body pomo-body">
+          <div className="pomo-metric">
+            <span className="pomo-num">{pomo ? pomo.todayCount : '–'}<span className="pomo-unit"> 个</span></span>
+            <span className="pomo-label">今日番茄</span>
+          </div>
+          <div className="pomo-metric">
+            <span className="pomo-num">{pomo ? pomo.todayMinutes : '–'}<span className="pomo-unit"> 分</span></span>
+            <span className="pomo-label">今日专注</span>
+          </div>
+          <div className="pomo-metric">
+            <span className="pomo-num">{pomo ? pomo.weekCount : '–'}<span className="pomo-unit"> 个</span></span>
+            <span className="pomo-label">近 7 天番茄</span>
+          </div>
+          <div className="pomo-metric">
+            <span className="pomo-num">{pomo ? pomo.streak : '–'}<span className="pomo-unit"> 天</span></span>
+            <span className="pomo-label">连续专注</span>
+          </div>
         </div>
       </div>
 

@@ -172,7 +172,7 @@ function CalendarPage() {
           </div>
         </div>
 
-        <div className="card">
+        <div className="card cal-day-card">
           <div className="card-head">
             <div className="card-title">{dateLabel(selected)}</div>
             <span className="hint">{doneCount}/{tasks.length} 已完成</span>

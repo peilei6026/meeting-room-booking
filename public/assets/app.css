@@ -3568,3 +3568,59 @@ textarea:focus {
 .settings-grid .preview-box { justify-content: flex-start; }
 .settings-grid .preview-line { flex: 1 1 auto; align-items: center; }
 .settings-grid .preview-box > p:last-of-type { margin-top: 0; padding-top: 12px; border-top: 1px solid var(--line-soft); }
+
+/* ---------- 界面细节统一 ---------- */
+/* 审计筛选：一行铺平，按钮横排并和输入框等高 */
+.filter-bar {
+  display: grid;
+  grid-template-columns: 132px 132px minmax(150px, 1.4fr) 132px 112px minmax(150px, 1.4fr) auto;
+  gap: 12px;
+  align-items: end;
+}
+.filter-bar .field,
+.filter-bar .field.grow { flex: none; min-width: 0; }
+.filter-bar .field.actions {
+  margin-left: 0;
+  display: flex;
+  flex-direction: row;
+  align-items: end;
+  gap: 8px;
+}
+.filter-bar .field.actions .btn { height: 36px; }
+@media (max-width: 1024px) {
+  .filter-bar { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .filter-bar .field.actions { grid-column: 1 / -1; justify-content: flex-end; }
+}
+@media (max-width: 760px) {
+  .filter-bar { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+/* 审计结果列：失败原因给足宽度，别挤成竖条 */
+table.data td.audit-result { min-width: 168px; max-width: 260px; }
+table.data td.audit-result .cell-sub { line-height: 1.5; }
+
+/* 角色卡：4 张排成整齐两行，避免第四张孤零零换行 */
+.role-grid { grid-template-columns: repeat(auto-fill, minmax(440px, 1fr)); }
+
+/* 日历：左右两卡等高，待办输入区贴底，空态居中 */
+.cal-layout { align-items: stretch; }
+.cal-day-card { display: flex; flex-direction: column; }
+.cal-day-card .card-body { display: flex; flex-direction: column; flex: 1; }
+.cal-day-card .card-body > .empty { flex: 1; display: flex; align-items: center; justify-content: center; }
+.cal-day-card .day-task-list { flex: 1; }
+.cal-day-card .day-task-form { margin-top: auto; }
+
+/* 预订统计：进行中是中性状态，不再用报警红 */
+.occ-stat.is-busy b { color: var(--ink); }
+
+/* 手机端审计表：藏掉次要列，姓名/模块不竖排断字 */
+@media (max-width: 760px) {
+  table.data thead th:nth-child(4),
+  table.data tbody td:nth-child(4),
+  table.data thead th:nth-child(6),
+  table.data tbody td:nth-child(6) { display: none; }
+  table.data td .cell-line,
+  table.data td .cell-sub { white-space: nowrap; }
+  table.data td.audit-result { min-width: 0; max-width: none; }
+  table.data td.audit-result .cell-sub { white-space: normal; }
+}

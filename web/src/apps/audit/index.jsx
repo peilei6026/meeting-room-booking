@@ -194,7 +194,7 @@ function AuditPage() {
                       ) : null}
                     </div>
                   </td>
-                  <td>
+                  <td className="audit-result">
                     {row.result === 'success'
                       ? <span className="badge badge-green">成功</span>
                       : (

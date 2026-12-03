@@ -220,7 +220,9 @@ if (!userColumns.includes('pref_palette')) db.exec("ALTER TABLE users ADD COLUMN
 if (!userColumns.includes('position')) db.exec("ALTER TABLE users ADD COLUMN position TEXT NOT NULL DEFAULT ''");
 if (!userColumns.includes('employee_no')) db.exec("ALTER TABLE users ADD COLUMN employee_no TEXT NOT NULL DEFAULT ''");
 if (!userColumns.includes('remark')) db.exec("ALTER TABLE users ADD COLUMN remark TEXT NOT NULL DEFAULT ''");
+if (!userColumns.includes('cal_token')) db.exec('ALTER TABLE users ADD COLUMN cal_token TEXT');
 db.exec('CREATE UNIQUE INDEX IF NOT EXISTS idx_users_phone ON users(phone) WHERE phone IS NOT NULL');
+db.exec('CREATE UNIQUE INDEX IF NOT EXISTS idx_users_cal_token ON users(cal_token) WHERE cal_token IS NOT NULL');
 
 // 兼容历史库：四象限任务补上进度列
 const quadColumns = db.prepare('PRAGMA table_info(quadrant_tasks)').all().map((c) => c.name);

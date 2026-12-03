@@ -1,6 +1,6 @@
 import { createRoot } from 'react-dom/client';
 import { useEffect, useState } from 'react';
-import { api } from '../../lib/api.js';
+import { api, BASE } from '../../lib/api.js';
 import { toast, Modal } from '../../lib/ui.jsx';
 
 const OFFSET_MS = 8 * 60 * 60 * 1000;
@@ -400,6 +400,59 @@ function BookingModal({ data, opts, onClose, onDone }) {
   );
 }
 
+function CalendarFeedModal({ info, loading, onClose }) {
+  function copy() {
+    const text = info.url;
+    const done = () => toast('订阅地址已复制，去日历 App 里粘贴', 'success');
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(text).then(done).catch(() => fallback());
+    } else {
+      fallback();
+    }
+    function fallback() {
+      const ta = document.createElement('textarea');
+      ta.value = text;
+      document.body.appendChild(ta);
+      ta.select();
+      try { document.execCommand('copy'); done(); } catch (e) { toast('复制失败，请手动选中地址', 'warn'); }
+      document.body.removeChild(ta);
+    }
+  }
+
+  return (
+    <Modal onClose={onClose}>
+      <div className="modal-head">
+        <div className="modal-title">订阅日历</div>
+        <button className="modal-close" type="button" onClick={onClose}>×</button>
+      </div>
+      <div className="modal-body">
+        <p className="cal-tip">把下面的地址加进手机日历或 Outlook 的「订阅日历」，你的会议会自动出现在系统日历里，改期也会跟着变。</p>
+        {loading ? (
+          <div className="cal-loading">正在生成订阅地址…</div>
+        ) : info ? (
+          <>
+            <div className="cal-url">{info.url}</div>
+            <div className="cal-actions">
+              <button className="btn btn-primary btn-sm" type="button" onClick={copy}>复制地址</button>
+              <a className="btn btn-sm" href={`${BASE}/api/reservations/mine.ics`} download="my-meetings.ics">下载 .ics</a>
+            </div>
+            <div className="cal-steps">
+              <div><b>iPhone</b> 设置 → 日历 → 账户 → 添加账户 → 其他 → 添加已订阅的日历</div>
+              <div><b>Outlook</b> 日历 → 添加日历 → 从 Internet 订阅</div>
+              <div><b>Google 日历</b> 其他日历 → 通过网址添加</div>
+            </div>
+          </>
+        ) : (
+          <div className="cal-loading">暂时生成失败，稍后再试</div>
+        )}
+      </div>
+      <div className="modal-foot">
+        <button className="btn" type="button" onClick={onClose}>关闭</button>
+      </div>
+    </Modal>
+  );
+}
+
 function DetailModal({ item, me, features = {}, onClose, onEdit, onCancel, onTask, onTemplate, onCheckIn, onRelease }) {
   const own = me && item.userId === me.id;
   const editable = item.status !== 'cancelled' && (own || can(me, 'reservation:update'));
@@ -449,6 +502,9 @@ function DetailModal({ item, me, features = {}, onClose, onEdit, onCancel, onTas
       </div>
       <div className="modal-foot">
         <button className="btn" type="button" onClick={onClose}>关闭</button>
+        {item.status !== 'cancelled' ? (
+          <a className="btn" href={`${BASE}/api/reservations/${item.id}/ics`} download={`会议-${item.id}.ics`}>加入日历</a>
+        ) : null}
         {canCheckIn ? <button className="btn btn-primary" type="button" onClick={() => onCheckIn(item)}>签到</button> : null}
         {canRelease ? <button className="btn btn-danger" type="button" onClick={() => onRelease(item)}>释放房间</button> : null}
         {canTask ? <button className="btn" type="button" onClick={() => onTask(item)}>生成待办</button> : null}
@@ -648,6 +704,9 @@ function BookingPage() {
   const [eqFilter, setEqFilter] = useState([]);
   const [minCap, setMinCap] = useState(0);
   const [freeOnly, setFreeOnly] = useState(false);
+  const [calOpen, setCalOpen] = useState(false);
+  const [calInfo, setCalInfo] = useState(null);
+  const [calLoading, setCalLoading] = useState(false);
 
   useEffect(() => {
     let alive = true;
@@ -656,6 +715,16 @@ function BookingPage() {
     loadMine();
     return () => { alive = false; };
   }, []);
+
+  function openCalendar() {
+    setCalOpen(true);
+    if (calInfo || calLoading) return;
+    setCalLoading(true);
+    api('/reservations/feed-url')
+      .then((d) => setCalInfo({ ...d, url: `${location.origin}${d.path}` }))
+      .catch(() => setCalInfo(null))
+      .finally(() => setCalLoading(false));
+  }
 
   function loadMine() {
     Promise.all([
@@ -1126,7 +1195,10 @@ function BookingPage() {
             <div className="card-title">我的预订</div>
             <div className="card-sub">按状态、日期范围和关键词筛选，可导出 CSV</div>
           </div>
-          <span className="badge badge-gray">{mine.length} 条</span>
+          <div className="head-actions">
+            <button className="btn btn-sm btn-ghost" type="button" onClick={openCalendar}>订阅日历</button>
+            <span className="badge badge-gray">{mine.length} 条</span>
+          </div>
         </div>
         <div className="filter-bar" style={{ margin: '0 0 12px', flexWrap: 'wrap', gap: '10px' }}>
           <div className="chip-row" style={{ flexBasis: '100%' }}>
@@ -1186,6 +1258,10 @@ function BookingPage() {
           )}
         </div>
       </div>
+
+      {calOpen ? (
+        <CalendarFeedModal info={calInfo} loading={calLoading} onClose={() => setCalOpen(false)} />
+      ) : null}
 
       {booking ? (
         <BookingModal

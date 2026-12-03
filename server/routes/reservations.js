@@ -14,6 +14,7 @@ const { audit, auditFailure } = require('../audit');
 const time = require('../time');
 const notify = require('../notifications');
 
+const feed = require('../feed');
 const router = express.Router();
 
 router.get('/grid', requireActive, (req, res, next) => {
@@ -73,6 +74,93 @@ router.get('/utilization', requireActive, (req, res, next) => {
     const span = (time.dayStart(dateTo) - time.dayStart(dateFrom)) / time.DAY_MS;
     if (span > 92) throw badRequest('统计区间最长 92 天');
     res.json(getUtilization(dateFrom, dateTo));
+  } catch (err) {
+    next(err);
+  }
+});
+
+// 本月预订榜：按已确认场次排出谁最常用会议室
+router.get('/leaderboard', requireActive, (req, res, next) => {
+  try {
+    const from = String(req.query.dateFrom || '');
+    const to = String(req.query.dateTo || '');
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(from) || !/^\d{4}-\d{2}-\d{2}$/.test(to)) {
+      throw badRequest('日期格式应为 YYYY-MM-DD');
+    }
+    const rangeStart = Date.parse(`${from}T00:00:00+08:00`);
+    const rangeEnd = Date.parse(`${to}T23:59:59+08:00`);
+    const items = db.prepare(`
+      SELECT u.id AS userId, u.name,
+             COUNT(*) AS sessions,
+             SUM(r.end_at - r.start_at) AS millis,
+             SUM(COALESCE(r.attendees, 0)) AS people
+      FROM reservations r JOIN users u ON u.id = r.user_id
+      WHERE r.status = 'confirmed' AND r.start_at < ? AND r.end_at > ?
+      GROUP BY u.id ORDER BY sessions DESC, millis DESC LIMIT 8
+    `).all(rangeEnd, rangeStart).map((row, i) => ({
+      rank: i + 1,
+      userId: row.userId,
+      name: row.name,
+      sessions: row.sessions,
+      minutes: Math.round((row.millis || 0) / 60000),
+      people: row.people || 0,
+    }));
+    const total = db.prepare(`
+      SELECT COUNT(*) AS c FROM reservations
+      WHERE status = 'confirmed' AND start_at < ? AND end_at > ?
+    `).get(rangeEnd, rangeStart).c || 0;
+    res.json({ dateFrom: from, dateTo: to, total, items });
+  } catch (err) {
+    next(err);
+  }
+});
+
+// 日历订阅地址与导出：把「我的会」同步进手机 / Outlook 日历
+router.get('/feed-url', requireActive, (req, res, next) => {
+  try {
+    const token = feed.ensureToken(req.user.id);
+    const base = req.baseUrl.replace(/\/api\/reservations$/, '');
+    res.json({
+      token,
+      path: `${base}/api/public/calendar/${token}.ics`,
+      downloadPath: `${base}/api/reservations/mine.ics`,
+    });
+  } catch (err) {
+    next(err);
+  }
+});
+
+router.get('/mine.ics', requireActive, (req, res, next) => {
+  try {
+    const rows = db.prepare(`
+      SELECT r.*, rooms.name AS room_name, rooms.location AS room_location
+      FROM reservations r LEFT JOIN rooms ON rooms.id = r.room_id
+      WHERE r.user_id = ? AND r.status IN ('confirmed', 'waitlist') AND r.end_at >= ?
+      ORDER BY r.start_at LIMIT 500
+    `).all(req.user.id, Date.now() - 86400000);
+    res.setHeader('Content-Type', 'text/calendar; charset=utf-8');
+    res.setHeader('Content-Disposition', 'attachment; filename="my-meetings.ics"');
+    res.send(feed.buildIcs(rows.map(feed.normalize), `我的会议 · ${req.user.name || ''}`));
+  } catch (err) {
+    next(err);
+  }
+});
+
+router.get('/:id/ics', requireActive, (req, res, next) => {
+  try {
+    const id = Number(req.params.id);
+    const row = db.prepare(`
+      SELECT r.*, rooms.name AS room_name, rooms.location AS room_location
+      FROM reservations r LEFT JOIN rooms ON rooms.id = r.room_id WHERE r.id = ?
+    `).get(id);
+    if (!row) throw notFound('预订不存在');
+    if (row.user_id !== req.user.id && !hasPermission(req, 'reservation:read')) {
+      throw forbidden('无权查看他人预订');
+    }
+    const item = feed.normalize(row);
+    res.setHeader('Content-Type', 'text/calendar; charset=utf-8');
+    res.setHeader('Content-Disposition', `attachment; filename="meeting-${id}.ics"`);
+    res.send(feed.buildIcs([item], item.title));
   } catch (err) {
     next(err);
   }

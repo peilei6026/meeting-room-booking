@@ -108,6 +108,16 @@ app.use(`${config.basePath}/assets`, express.static(path.join(publicDir, 'assets
   setHeaders: (res) => res.setHeader('Cache-Control', 'public, max-age=31536000, immutable'),
 }));
 
+// PWA：清单与 Service Worker 按相对根路径提供，便于「添加到主屏幕」
+app.get(`${config.basePath}/manifest.webmanifest`, (req, res) => {
+  res.setHeader('Cache-Control', 'no-cache');
+  res.type('application/manifest+json').sendFile(path.join(publicDir, 'manifest.webmanifest'));
+});
+app.get(`${config.basePath}/sw.js`, (req, res) => {
+  res.setHeader('Cache-Control', 'no-cache');
+  res.type('application/javascript').sendFile(path.join(publicDir, 'sw.js'));
+});
+
 app.get(config.basePath, (req, res) => res.redirect(301, `${config.basePath}/`));
 app.get(`${config.basePath}/`, (req, res) => sendPage(res, 'index.html'));
 app.get(`${config.basePath}/display`, (req, res) => sendPage(res, 'display.html'));

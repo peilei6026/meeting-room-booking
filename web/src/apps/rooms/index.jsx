@@ -126,6 +126,7 @@ function RoomsPage() {
   const [err, setErr] = useState('');
   const [editing, setEditing] = useState(null); // {room} 或 {} 表示新增
   const [pendingDel, setPendingDel] = useState(null);
+  const [board, setBoard] = useState(null);
   const [weekUtil, setWeekUtil] = useState({});
 
   async function load() {
@@ -142,6 +143,19 @@ function RoomsPage() {
   useEffect(() => {
     fetchMe().then(setMe);
     if (!savedRooms) load();
+  }, []);
+
+  // 本月谁订得最多，排行榜（按已确认场次）
+  useEffect(() => {
+    const t = todayStr();
+    const [y, m] = t.split('-').map(Number);
+    const pad = (n) => String(n).padStart(2, '0');
+    const from = `${y}-${pad(m)}-01`;
+    const last = new Date(Date.UTC(y, m, 0)).getUTCDate();
+    const to = `${y}-${pad(m)}-${pad(last)}`;
+    api(`/reservations/leaderboard?dateFrom=${from}&dateTo=${to}`)
+      .then(setBoard)
+      .catch(() => setBoard({ items: [], total: 0 }));
   }, []);
 
   // 每间房本周用了多少，直接挂在名称下面，管理员一眼看出冷热
@@ -258,6 +272,37 @@ function RoomsPage() {
             </tbody>
           </table>
         </div>
+      </div>
+
+      <div className="card">
+        <div className="card-head">
+          <div>
+            <div className="card-title">本月预订榜</div>
+            <div className="card-sub">按已确认场次排行，看看哪几位用会议室最勤</div>
+          </div>
+          <span className="badge badge-gray">本月共 {board ? board.total : '…'} 场</span>
+        </div>
+        {board && board.items.length ? (
+          <div className="lb-list">
+            {board.items.map((it) => (
+              <div className="lb-row" key={it.userId}>
+                <span className={`lb-rank${it.rank <= 3 ? ' is-top' : ''}`}>{it.rank}</span>
+                <div className="lb-main">
+                  <div className="lb-name">
+                    {it.name}
+                    <span className="lb-mini">{it.sessions} 场 · {Math.round(it.minutes / 60 * 10) / 10} 小时</span>
+                  </div>
+                  <div className="lb-bar">
+                    <span style={{ width: `${Math.max(4, (it.sessions / board.items[0].sessions) * 100)}%` }} />
+                  </div>
+                </div>
+                {it.people > 0 ? <div className="lb-val">约 {it.people} 人</div> : null}
+              </div>
+            ))}
+          </div>
+        ) : (
+          <div className="empty"><strong>本月还没有已确认的预订</strong>订完会议室就会出现在这里</div>
+        )}
       </div>
 
       {editing ? (

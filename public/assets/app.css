@@ -4019,3 +4019,29 @@ table.data thead th { background: var(--surface-2); }
   .board-filter { padding-bottom: 10px; }
   .board-filter .bf-count { margin-left: 0; width: 100%; }
 }
+
+/* 日历订阅弹窗 */
+.card-head .head-actions { display: flex; align-items: center; gap: 8px; }
+.cal-tip { margin: 0 0 12px; color: var(--muted); font-size: 13px; line-height: 1.65; }
+.cal-url { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; word-break: break-all; background: var(--surface-2); border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; color: var(--ink-2); user-select: all; }
+.cal-actions { display: flex; gap: 8px; margin: 10px 0 14px; }
+.cal-steps { display: grid; gap: 6px; font-size: 12.5px; color: var(--muted); border-top: 1px dashed var(--line); padding-top: 12px; line-height: 1.6; }
+.cal-steps b { color: var(--ink); margin-right: 4px; }
+.cal-loading { color: var(--muted); font-size: 13px; padding: 10px 0; }
+
+/* 本月预订榜 */
+.lb-list { display: grid; gap: 12px; }
+.lb-row { display: flex; align-items: center; gap: 12px; min-width: 0; }
+.lb-rank { width: 22px; height: 22px; flex: none; border-radius: 50%; display: grid; place-items: center; font-size: 12px; font-weight: 700; background: var(--surface-2); color: var(--muted); }
+.lb-rank.is-top { background: color-mix(in srgb, var(--primary) 18%, var(--surface)); color: var(--primary); }
+.lb-main { flex: 1; min-width: 0; }
+.lb-name { display: flex; align-items: baseline; gap: 8px; font-size: 13.5px; color: var(--ink); margin-bottom: 5px; }
+.lb-mini { font-size: 11.5px; color: var(--muted); font-weight: 400; }
+.lb-bar { height: 6px; border-radius: 99px; background: var(--surface-2); overflow: hidden; }
+.lb-bar span { display: block; height: 100%; border-radius: 99px; background: linear-gradient(90deg, var(--primary), var(--teal)); }
+.lb-val { flex: none; font-size: 11.5px; color: var(--muted); }
+
+@media (max-width: 560px) {
+  .lb-name { flex-wrap: wrap; gap: 2px 8px; }
+  .lb-val { display: none; }
+}

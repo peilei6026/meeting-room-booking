@@ -25,6 +25,8 @@
   --accent: #f59e0b;
   --danger: #dc2626;
   --danger-soft: #fee2e2;
+  --amber-soft: #fef4e2;
+  --amber-ink: #9a5b09;
   --radius: 12px;
   /* 高度体系：每档两层阴影——外层柔和（直射光投影），内层锐利（环境光接触阴影）；越高，内层越轻 */
   --e1: 0 1px 2px rgba(16, 24, 40, 0.06), 0 1px 1px rgba(16, 24, 40, 0.04);
@@ -53,6 +55,8 @@
   --nav-hover: #26313d;
   --sidebar-bg: #161d26;
   --sidebar-ink: #cbd5e1;
+  --amber-soft: rgba(245, 158, 11, 0.16);
+  --amber-ink: #fcd34d;
   --e1: 0 1px 2px rgba(0, 0, 0, 0.35), 0 1px 1px rgba(0, 0, 0, 0.25);
   --e2: 0 2px 3px rgba(0, 0, 0, 0.3), 0 5px 10px -3px rgba(0, 0, 0, 0.35);
   --e3: 0 4px 6px rgba(0, 0, 0, 0.3), 0 10px 24px -6px rgba(0, 0, 0, 0.4);
@@ -904,7 +908,7 @@ table.data tr:last-child td {
 }
 
 table.data tbody tr:hover td {
-  background: #fafcfc;
+  background: var(--surface-2);
 }
 
 .cell-title {
@@ -1898,7 +1902,7 @@ table.data tbody tr:hover td {
 /* ---------- Toast ---------- */
 .toast-root {
   position: fixed;
-  bottom: 26px;
+  top: 18px;
   left: 50%;
   transform: translateX(-50%);
   z-index: 120;
@@ -1908,6 +1912,36 @@ table.data tbody tr:hover td {
   gap: 8px;
   max-width: 420px;
   pointer-events: none;
+}
+
+.toast-count {
+  background: rgba(15, 23, 42, 0.92);
+  color: #f8fafc;
+  font-size: 12px;
+  font-weight: 600;
+  padding: 4px 10px;
+  border-radius: 999px;
+  box-shadow: var(--e2);
+  letter-spacing: 0.02em;
+}
+
+.toast {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.toast-num {
+  display: none;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.22);
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 18px;
+  text-align: center;
 }
 
 .toast {
@@ -1936,7 +1970,7 @@ table.data tbody tr:hover td {
 @keyframes toastIn {
   from {
     opacity: 0;
-    transform: translateY(10px);
+    transform: translateY(-10px);
   }
   to {
     opacity: 1;
@@ -2805,7 +2839,7 @@ textarea:focus {
 
 /* 已完成抽屉：与列内白卡片拉开一层，不靠边框 */
 .qt-done-list {
-  background: #f7f9fb;
+  background: var(--surface-2);
   border-color: var(--line);
 }
 
@@ -2821,7 +2855,7 @@ textarea:focus {
   flex: 1;
   height: 4px;
   border-radius: 3px;
-  background: #edf1f5;
+  background: var(--surface-3);
   overflow: hidden;
 }
 
@@ -3039,7 +3073,7 @@ textarea:focus {
 .hint-inline { color: var(--muted); font-weight: 400; font-size: 11.5px; margin-left: 4px; }
 .invitee-box { display: flex; flex-direction: column; gap: 8px; }
 .invitee-chosen { gap: 6px; }
-.chip.is-busy { border-color: var(--warning, #f59e0b); color: #9a5b09; background: #fef4e2; }
+.chip.is-busy { border-color: var(--warning, #f59e0b); color: var(--amber-ink); background: var(--amber-soft); }
 .invitee-options {
   border: 1px solid var(--line);
   border-radius: 10px;
@@ -3065,7 +3099,7 @@ textarea:focus {
 .invitee-option:hover { background: var(--nav-hover); }
 .invitee-name { font-weight: 600; flex: none; }
 .invitee-meta { color: var(--muted); font-size: 11.5px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.invitee-flag { margin-left: auto; flex: none; font-size: 11px; color: #9a5b09; background: #fef4e2; border-radius: 999px; padding: 1px 8px; }
+.invitee-flag { margin-left: auto; flex: none; font-size: 11px; color: var(--amber-ink); background: var(--amber-soft); border-radius: 999px; padding: 1px 8px; }
 
 /* 利用率看板 */
 .util-rooms { padding: 4px 18px 10px; }
@@ -3146,7 +3180,7 @@ textarea:focus {
   border-bottom: none;
 }
 .agenda-item.is-now {
-  background: #f0fdfa;
+  background: color-mix(in srgb, var(--primary) 6%, var(--surface));
   box-shadow: inset 3px 0 0 var(--primary);
 }
 .agenda-item.is-past {
@@ -3450,7 +3484,10 @@ textarea:focus {
   border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px;
   cursor: pointer; background: var(--surface, #fff);
 }
-.feat-row.is-on { border-color: #93c5fd; background: #f5f9ff; }
+.feat-row.is-on {
+  border-color: color-mix(in srgb, var(--primary) 45%, var(--line));
+  background: color-mix(in srgb, var(--primary) 7%, var(--surface));
+}
 .feat-row input { margin-top: 2px; }
 .feat-row strong { display: block; font-size: 13px; }
 .feat-hint { display: block; font-size: 12px; color: var(--muted); line-height: 1.5; margin-top: 2px; }
@@ -3479,3 +3516,35 @@ textarea:focus {
 
 /* 当前生效规则：不再拉伸等高，避免大片蓝色空区，仅顶部对齐 */
 .settings-grid .preview-box { align-self: start; justify-content: flex-start; }
+
+/* 顶部提示：多条并存时显示数量，单条不显示数字 */
+.toast[data-n="1"] .toast-num { display: none; }
+.toast[data-n]:not([data-n="1"]) .toast-num { display: inline-block; }
+
+@media (max-width: 760px) {
+  .toast-root { top: 68px; max-width: calc(100vw - 24px); }
+}
+
+/* 深色模式：候补/等待块与浅色保持一致语义但不刺眼 */
+[data-theme="dark"] .block.waitlist,
+[data-theme="dark"] .legend .dot.waitlist {
+  background: color-mix(in srgb, var(--accent) 14%, var(--surface));
+  border-color: color-mix(in srgb, var(--accent) 40%, var(--line));
+}
+[data-theme="dark"] .badge-amber { background: var(--amber-soft); color: var(--amber-ink); }
+[data-theme="dark"] .badge-red { background: rgba(220, 38, 38, 0.18); color: #fda29b; }
+
+/* 四象限快加表单：显式给底色，暗色下不再是浏览器默认白 */
+.qt-hero-form input,
+.qt-hero-form select {
+  background: var(--surface);
+  color: var(--ink);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 9px 12px;
+  font-size: 13.5px;
+  outline: none;
+}
+.qt-hero-form input::placeholder { color: var(--muted); }
+.qt-hero-form input:focus,
+.qt-hero-form select:focus { border-color: var(--primary); box-shadow: 0 0 0 3px var(--primary-shadow); }

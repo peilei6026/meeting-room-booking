@@ -129,15 +129,61 @@
   function toast(message, type) {
     const root = $('#toast-root');
     if (!root) return;
+    // 相同提示合并计数，避免同一句冲突反复堆叠
+    const same = [...root.querySelectorAll('.toast')].find(
+      (t) => t.dataset.msg === String(message) && t.dataset.type === (type || '')
+    );
+    if (same) {
+      const n = Number(same.dataset.n || 1) + 1;
+      same.dataset.n = String(n);
+      same.querySelector('.toast-num').textContent = String(n);
+      syncToastCount(root);
+      clearTimeout(same._timer);
+      same._timer = setTimeout(() => dismissToast(root, same), 3600);
+      return;
+    }
     const el = document.createElement('div');
     el.className = `toast ${type || ''}`.trim();
-    el.textContent = message;
+    el.dataset.msg = String(message);
+    el.dataset.type = type || '';
+    el.dataset.n = '1';
+    const text = document.createElement('span');
+    text.textContent = message;
+    el.appendChild(text);
+    const num = document.createElement('span');
+    num.className = 'toast-num';
+    num.textContent = '1';
+    el.appendChild(num);
     root.appendChild(el);
+    syncToastCount(root);
+    el._timer = setTimeout(() => dismissToast(root, el), 3600);
+  }
+
+  function dismissToast(root, el) {
+    if (!el.parentNode) return;
+    el.style.transition = 'opacity .2s, transform .2s';
+    el.style.opacity = '0';
+    el.style.transform = 'translateY(-6px)';
     setTimeout(() => {
-      el.style.transition = 'opacity .2s';
-      el.style.opacity = '0';
-      setTimeout(() => el.remove(), 220);
-    }, 3600);
+      el.remove();
+      syncToastCount(root);
+    }, 220);
+  }
+
+  /** 顶部数量徽标：只有多条提示时出现 */
+  function syncToastCount(root) {
+    const n = root.querySelectorAll('.toast').length;
+    let badge = root.querySelector('.toast-count');
+    if (n <= 1) {
+      if (badge) badge.remove();
+      return;
+    }
+    if (!badge) {
+      badge = document.createElement('div');
+      badge.className = 'toast-count';
+      root.insertBefore(badge, root.firstChild);
+    }
+    badge.textContent = `${n} 条提示`;
   }
 
   function handleError(err) {

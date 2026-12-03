@@ -561,6 +561,9 @@ p {
 
 /* ---------- 页面 ---------- */
 .page {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
   background: transparent;
   width: 100%;
   max-width: 1360px;
@@ -1453,7 +1456,7 @@ table.data tbody tr:hover td {
 .settings-grid {
   display: grid;
   grid-template-columns: 1.25fr 0.75fr;
-  gap: 18px;
+  gap: 16px;
   align-items: stretch;
 }
 
@@ -3086,7 +3089,18 @@ textarea:focus {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.tdy > .card { margin-top: 16px; }
+/* 页面内各块统一 16px 纵向间距 */
+.page > .page-head,
+.page > .legend,
+.page > .occ-strip,
+.page > .mine-card,
+.page > .card { margin-top: 0; margin-bottom: 0; }
+.page .occ-strip { margin: 0; }
+
+.tdy { display: flex; flex-direction: column; gap: 16px; }
+.tdy .page-head,
+.tdy .quick-catch,
+.tdy .tdy-stats { margin-bottom: 0; }
 
 .tdy-grid {
   display: grid;

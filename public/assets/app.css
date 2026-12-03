@@ -3086,6 +3086,8 @@ textarea:focus {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+.tdy > .card { margin-top: 16px; }
+
 .tdy-grid {
   display: grid;
   grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr);

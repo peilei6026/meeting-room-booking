@@ -6,6 +6,16 @@ import { can, fmtDateTime, fmtSize } from '../../lib/format.js';
 
 const SLOT_OPTIONS = [15, 20, 30, 45, 60];
 
+const FEATURE_ITEMS = [
+  ['feature_invitees', '参会人与受邀会议', '预订时勾选参会人，受邀的会进入对方的「我的会」和今天页'],
+  ['feature_series', '周期预订', '一次为之后 N 周同一时段建会，冲突的那周自动跳过'],
+  ['feature_checkin', '签到与超时释放', '会前 15 分钟可签到；开始 15 分钟后无人签到可释放，候补自动转正'],
+  ['feature_busy', '同事忙闲', '预订页可看同事当天占用，选参会人时提示时间冲突'],
+  ['feature_utilization', '会议室利用率', '今天页展示利用率、分时高峰与空闲房间'],
+  ['feature_pomodoro', '番茄时间', '侧边栏 25 分钟专注 + 5 分钟休息计时器'],
+  ['feature_search', '全局搜索', '侧边栏搜索会议 / 待办 / 会议室'],
+];
+
 const THEME_OPTIONS = [
   ['auto', '跟随系统'],
   ['light', '浅色'],
@@ -112,6 +122,21 @@ function SettingsPage() {
       const res = await api('/settings', { method: 'PUT', body });
       toast(res.message || '已保存', 'success');
       load();
+    } catch (e2) {
+      setErr(e2.message);
+    }
+  }
+
+  async function saveFeatures(e) {
+    e.preventDefault();
+    setErr('');
+    const body = {};
+    for (const [key] of FEATURE_ITEMS) body[key] = form[key] === '1' ? '1' : '0';
+    try {
+      const res = await api('/settings', { method: 'PUT', body });
+      setSettings(res.settings);
+      setForm({ ...res.settings });
+      toast(res.message || '功能开关已保存', 'success');
     } catch (e2) {
       setErr(e2.message);
     }
@@ -264,6 +289,39 @@ function SettingsPage() {
             </div>
             <div className="modal-foot" style={{ borderRadius: '0 0 14px 14px' }}>
               <button type="submit" className="btn btn-primary" disabled={readonly}>保存配置</button>
+            </div>
+          </form>
+        </div>
+
+        <div className="card" style={{ gridColumn: '1 / -1' }}>
+          <div className="card-head">
+            <div className="card-title">功能开关</div>
+            <span className="hint">关掉的功能会从界面隐藏，接口也会拒绝调用</span>
+          </div>
+          <form onSubmit={saveFeatures}>
+            <div className="card-body">
+              <div className="feat-grid">
+                {FEATURE_ITEMS.map(([key, label, hint]) => (
+                  <label key={key} className={`feat-row${form[key] === '1' ? ' is-on' : ''}`}>
+                    <input
+                      type="checkbox"
+                      checked={form[key] === '1'}
+                      disabled={readonly}
+                      onChange={(e) => setForm({ ...form, [key]: e.target.checked ? '1' : '0' })}
+                    />
+                    <span>
+                      <strong>{label}</strong>
+                      <span className="feat-hint">{hint}</span>
+                    </span>
+                  </label>
+                ))}
+              </div>
+              <p className="hint" style={{ marginTop: 12 }}>
+                默认全部开启。关闭后仅影响新界面与接口调用，已有数据不会删除，重新打开即可恢复。
+              </p>
+            </div>
+            <div className="modal-foot" style={{ borderRadius: '0 0 14px 14px' }}>
+              <button type="submit" className="btn btn-primary" disabled={readonly}>保存功能开关</button>
             </div>
           </form>
         </div>

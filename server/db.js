@@ -218,6 +218,12 @@ if (!quadColumns.includes('progress')) {
   db.exec('ALTER TABLE quadrant_tasks ADD COLUMN progress INTEGER NOT NULL DEFAULT 0');
 }
 
+// 兼容历史库：预订补上签到时间（增量列）
+const reservationColumns = db.prepare('PRAGMA table_info(reservations)').all().map((c) => c.name);
+if (!reservationColumns.includes('check_in_at')) {
+  db.exec('ALTER TABLE reservations ADD COLUMN check_in_at INTEGER');
+}
+
 const DEFAULT_SETTINGS = {
   slot_minutes: '30',
   max_duration_minutes: '180',
@@ -229,7 +235,35 @@ const DEFAULT_SETTINGS = {
   display_title_mode: 'full',
   default_theme: 'auto',
   default_palette: 'blue',
+  no_checkin_release_minutes: '15',
+  feature_invitees: '1',
+  feature_series: '1',
+  feature_checkin: '1',
+  feature_busy: '1',
+  feature_utilization: '1',
+  feature_pomodoro: '1',
+  feature_search: '1',
 };
+
+/** 功能开关：配置键 ← → 前端标识，默认全开，配成 0 即关闭 */
+const FEATURE_SETTINGS = {
+  invitees: 'feature_invitees',
+  series: 'feature_series',
+  checkin: 'feature_checkin',
+  busy: 'feature_busy',
+  utilization: 'feature_utilization',
+  pomodoro: 'feature_pomodoro',
+  search: 'feature_search',
+};
+
+function featuresOf(settings) {
+  const source = settings || {};
+  const out = {};
+  for (const [name, key] of Object.entries(FEATURE_SETTINGS)) {
+    out[name] = String(source[key] === undefined ? '1' : source[key]) !== '0';
+  }
+  return out;
+}
 
 const THEME_MODES = ['auto', 'light', 'dark'];
 const PALETTES = ['blue', 'green', 'purple', 'orange', 'rose'];
@@ -429,4 +463,7 @@ seedDevData();
 seedDefaultRooms();
 ensureInitialAdmin();
 
-module.exports = { db, dbFile, getSetting, setSetting, getSettings, DEFAULT_SETTINGS, BUILTIN_ROLES, THEME_MODES, PALETTES };
+module.exports = {
+  db, dbFile, getSetting, setSetting, getSettings, DEFAULT_SETTINGS, BUILTIN_ROLES,
+  THEME_MODES, PALETTES, FEATURE_SETTINGS, featuresOf,
+};

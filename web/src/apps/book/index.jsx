@@ -72,6 +72,7 @@ function findItem(grid, id) {
 function BookingModal({ data, opts, onClose, onDone }) {
   const rooms = data.rooms;
   const rules = data.rules;
+  const features = rules.features || {}
   const editing = opts.reservation || null;
   const pref = editing ? {} : readPref();
   const prefRoom = rooms.find((r) => r.id === Number(pref.roomId));
@@ -90,6 +91,7 @@ function BookingModal({ data, opts, onClose, onDone }) {
     editing && Array.isArray(editing.invitees) ? editing.invitees.map((i) => i.userId) : [],
   );
   const [peopleKw, setPeopleKw] = useState('');
+  const [weeks, setWeeks] = useState(1);
 
   const room = rooms.find((r) => r.id === Number(roomId)) || rooms[0];
   const openS = timeToMin(room.openStart);
@@ -235,11 +237,13 @@ function BookingModal({ data, opts, onClose, onDone }) {
     };
     setBusy(true);
     try {
-      const res = editing
-        ? await api(`/reservations/${editing.id}`, { method: 'PUT', body })
-        : await api('/reservations', { method: 'POST', body });
+      const res = (!editing && weeks > 1)
+        ? await api('/reservations/series', { method: 'POST', body: { ...body, weeks } })
+        : editing
+          ? await api(`/reservations/${editing.id}`, { method: 'PUT', body })
+          : await api('/reservations', { method: 'POST', body });
       if (res.waitlisted) toast('已进入候补队列，有空位时自动转正', 'warn');
-      else toast(res.message || '操作成功', 'success');
+      else toast(res.message || '操作成功', res.created && !res.created.length ? 'warn' : 'success');
       writePref({ title: title.trim(), attendees: attendeeCount, duration, roomId: Number(roomId) });
       onDone(body.date);
     } catch (e2) {
@@ -298,8 +302,22 @@ function BookingModal({ data, opts, onClose, onDone }) {
               <label>参会人数</label>
               <input className="input" type="number" min={0} step={1} placeholder="可选" value={attendees} onChange={(e) => setAttendees(e.target.value)} />
             </div>
+            {!editing && features.series !== false ? (
+              <div className="field">
+                <label>重复</label>
+                <select className="input" value={weeks} onChange={(e) => setWeeks(Number(e.target.value))}>
+                  <option value={1}>仅这一次</option>
+                  <option value={2}>每周一次 · 连着 2 周</option>
+                  <option value={4}>每周一次 · 连着 4 周</option>
+                  <option value={8}>每周一次 · 连着 8 周</option>
+                  <option value={12}>每周一次 · 连着 12 周</option>
+                </select>
+                {weeks > 1 ? <span className="hint">每周同一时间自动预订，冲突的那一周会跳过</span> : null}
+              </div>
+            ) : null}
           </div>
           <div className="form-grid" style={{ marginTop: 14 }}>
+            {features.invitees !== false ? (
             <div className="field">
               <label>参会人 <span className="hint-inline">可选，用于名单与站内邀请</span></label>
               <div className="invitee-box">
@@ -347,6 +365,7 @@ function BookingModal({ data, opts, onClose, onDone }) {
                 ) : null}
               </div>
             </div>
+            ) : null}
           </div>
           <div className="form-grid">
             <div className="field">
@@ -381,12 +400,20 @@ function BookingModal({ data, opts, onClose, onDone }) {
   );
 }
 
-function DetailModal({ item, me, onClose, onEdit, onCancel, onTask, onTemplate }) {
+function DetailModal({ item, me, features = {}, onClose, onEdit, onCancel, onTask, onTemplate, onCheckIn, onRelease }) {
   const own = me && item.userId === me.id;
   const editable = item.status !== 'cancelled' && (own || can(me, 'reservation:update'));
   const cancelable = item.status !== 'cancelled' && (own || can(me, 'reservation:delete'));
   const canTask = item.status === 'confirmed' && can(me, 'reservation:create');
   const canTemplate = item.status === 'confirmed' && own && can(me, 'reservation:create');
+  const now = Date.now();
+  const checkinOn = features.checkin !== false;
+  const canCheckIn = checkinOn && item.status === 'confirmed' && !item.checkInAt
+    && now >= item.startAt - 15 * 60000 && now < item.endAt
+    && (own || can(me, 'reservation:update'));
+  const canRelease = checkinOn && item.status === 'confirmed' && !item.checkInAt
+    && now >= item.startAt + 15 * 60000 && now < item.endAt
+    && (own || can(me, 'reservation:delete'));
 
   return (
     <Modal onClose={onClose}>
@@ -416,11 +443,14 @@ function DetailModal({ item, me, onClose, onEdit, onCancel, onTask, onTemplate }
                 : <span className="badge badge-gray">已取消</span>}
           </dd>
           {item.note ? (<><dt>备注</dt><dd>{item.note}</dd></>) : null}
+          {item.checkInAt ? (<><dt>签到</dt><dd>{new Date(item.checkInAt).toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit' })} 已签到</dd></>) : null}
           {item.cancelReason ? (<><dt>取消原因</dt><dd>{item.cancelReason}</dd></>) : null}
         </dl>
       </div>
       <div className="modal-foot">
         <button className="btn" type="button" onClick={onClose}>关闭</button>
+        {canCheckIn ? <button className="btn btn-primary" type="button" onClick={() => onCheckIn(item)}>签到</button> : null}
+        {canRelease ? <button className="btn btn-danger" type="button" onClick={() => onRelease(item)}>释放房间</button> : null}
         {canTask ? <button className="btn" type="button" onClick={() => onTask(item)}>生成待办</button> : null}
         {canTemplate ? <button className="btn" type="button" onClick={() => onTemplate(item)}>存为例会</button> : null}
         {editable ? <button className="btn" type="button" onClick={() => onEdit(item)}>修改</button> : null}
@@ -625,9 +655,10 @@ function BookingPage() {
   }, []);
 
   function loadMine() {
-    api('/reservations?scope=mine')
-      .then((d) => setMyAll(d.items || []))
-      .catch(() => {});
+    Promise.all([
+      api('/reservations?scope=mine').then((d) => (d.items || []).map((x) => ({ ...x, invited: false }))).catch(() => []),
+      api('/reservations?scope=invited').then((d) => (d.items || []).map((x) => ({ ...x, invited: true }))).catch(() => []),
+    ]).then(([own, invited]) => setMyAll([...own, ...invited]));
   }
 
   function loadTemplates() {
@@ -705,6 +736,29 @@ function BookingPage() {
     } catch (err) {
       if (local) setDetail(local);
       else toast(err.message, 'error');
+    }
+  }
+
+  async function doCheckIn(item) {
+    try {
+      const d = await api(`/reservations/${item.id}/checkin`, { method: 'POST' });
+      setDetail(d.reservation);
+      toast('已签到，房间会保留给你们', 'success');
+      reload();
+    } catch (err) {
+      toast(err.message, 'error');
+    }
+  }
+
+  async function doRelease(item) {
+    if (!window.confirm('释放这间会议室？释放后候补预订会自动转正。')) return;
+    try {
+      const d = await api(`/reservations/${item.id}/release`, { method: 'POST' });
+      toast(d.message || '已释放房间', 'success');
+      setDetail(null);
+      reload();
+    } catch (err) {
+      toast(err.message, 'error');
     }
   }
 
@@ -1058,13 +1112,17 @@ function BookingPage() {
                   {r.date === todayStr() ? '今天' : r.date.slice(5)}<br />{r.startTime}–{r.endTime}
                 </div>
                 <div className="mine-main">
-                  <div className="mine-title">{r.title}</div>
+                  <div className="mine-title">
+                    {r.invited ? <span className="badge badge-blue" style={{ marginRight: 6 }}>受邀</span> : null}
+                    {r.title}
+                  </div>
                   <div className="mine-sub">
                     {r.roomName} · {r.roomLocation || ''}{r.attendees ? ` · ${r.attendees} 人` : ''}
+                    {r.invited ? ` · 预订人 ${r.userName}` : ''}
                   </div>
                 </div>
                 {badge}
-                {sk !== 'cancelled' ? (
+                {sk !== 'cancelled' && !r.invited ? (
                   <div className="row-actions">
                     <button className="btn btn-sm" type="button" onClick={() => setBooking({ date: r.date, roomId: r.roomId, reservation: r })}>修改</button>
                     <button className="btn btn-sm btn-danger" type="button" onClick={() => setCancelTarget(r)}>取消</button>
@@ -1095,6 +1153,7 @@ function BookingPage() {
         <DetailModal
           item={detail}
           me={me}
+          features={(grid && grid.rules && grid.rules.features) || {}}
           onClose={() => setDetail(null)}
           onEdit={(item) => {
             setDetail(null);
@@ -1112,6 +1171,8 @@ function BookingPage() {
             setDetail(null);
             setTplSource(item);
           }}
+          onCheckIn={doCheckIn}
+          onRelease={doRelease}
         />
       ) : null}
 

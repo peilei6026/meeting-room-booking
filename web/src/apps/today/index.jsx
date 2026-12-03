@@ -134,6 +134,7 @@ function TodayPage() {
   const [busy, setBusy] = useState(null);
   const [busyDate, setBusyDate] = useState(todayStr());
   const [busyOnly, setBusyOnly] = useState(false);
+  const [features, setFeatures] = useState({});
   const [suggest, setSuggest] = useState(null);
 
   function load() {
@@ -148,7 +149,12 @@ function TodayPage() {
       api('/reservations?scope=mine').then((d) => d.items || []).catch(() => []),
     ])
       .then(([gridD, allTasks, tpls, days, user, mine]) => {
-        setMeetings((gridD.myReservations || []).filter((r) => r.date === today && r.status !== 'cancelled'));
+        const feats = (gridD.rules && gridD.rules.features) || {};
+        setFeatures(feats);
+        setMeetings([
+          ...(gridD.myReservations || []).map((r) => ({ ...r, invited: false })),
+          ...(feats.invitees === false ? [] : (gridD.myInvited || []).map((r) => ({ ...r, invited: true }))),
+        ].filter((r) => r.date === today && r.status !== 'cancelled'));
         setRooms(gridD.rooms || []);
         setMineList(mine);
         setTasks(allTasks.filter((t) => !t.done));
@@ -172,17 +178,19 @@ function TodayPage() {
     const wk = weekRange(today);
     const from = utilRange === 'week' ? fmtDay(wk.start) : today;
     const to = utilRange === 'week' ? fmtDay(wk.end - 86400000) : today;
+    if (features.utilization === false) { setUtil(null); return; }
     api(`/reservations/utilization?dateFrom=${from}&dateTo=${to}`)
       .then(setUtil)
       .catch(() => setUtil(null));
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [utilRange, today]);
+  }, [utilRange, today, features.utilization]);
 
   useEffect(() => {
+    if (features.busy === false) { setBusy(null); return; }
     api(`/reservations/busy?date=${busyDate}`)
       .then(setBusy)
       .catch(() => setBusy(null));
-  }, [busyDate]);
+  }, [busyDate, features.busy]);
 
   async function completeTask(task) {
     try {
@@ -339,8 +347,16 @@ function TodayPage() {
                           <div className="agenda-hint">{state === 'now' ? '进行中' : state === 'past' ? endHint(item, now) : state === 'wait' ? '候补' : meetHint(item, now)}</div>
                         </div>
                         <div className="agenda-main">
-                          <div className="agenda-title" title={item.title}>{item.title}</div>
-                          <div className="agenda-meta">{item.roomName}{item.roomLocation ? ` · ${item.roomLocation}` : ''}{item.attendees ? ` · ${item.attendees} 人` : ''}</div>
+                          <div className="agenda-title" title={item.title}>
+                            {item.invited ? <span className="badge badge-blue" style={{ marginRight: 6 }}>受邀</span> : null}
+                            {item.title}
+                          </div>
+                          <div className="agenda-meta">
+                            {item.roomName}{item.roomLocation ? ` · ${item.roomLocation}` : ''}{item.attendees ? ` · ${item.attendees} 人` : ''}
+                            {item.invited ? ` · ${item.userName} 订` : ''}
+                            {!item.invited && item.status === 'confirmed' && !item.checkInAt && item.startAt <= now && item.endAt > now
+                              ? <span className="agenda-warn"> · 待签到</span> : null}
+                          </div>
                         </div>
                         {badge}
                       </div>
@@ -466,6 +482,7 @@ function TodayPage() {
           </div>
 
           <div className="tdy-grid">
+            {features.utilization !== false ? (
             <section className="card">
               <div className="card-head">
                 <div>
@@ -512,7 +529,9 @@ function TodayPage() {
                 </>
               )}
             </section>
+            ) : null}
 
+            {features.busy !== false ? (
             <section className="card">
               <div className="card-head">
                 <div>
@@ -556,6 +575,7 @@ function TodayPage() {
                 </div>
               )}
             </section>
+            ) : null}
           </div>
 
           {templates.length ? (

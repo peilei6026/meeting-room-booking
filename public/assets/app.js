@@ -234,6 +234,7 @@
         : Promise.resolve(null);
       const me = await api('/auth/me');
       state.me = me;
+      state.features = me.features || {};
       applyTheme();
       watchSystemTheme();
       if (!me.user) {
@@ -650,10 +651,11 @@
               <span class="bell-badge" data-badge hidden></span>
             </button>
           </div>
+          ${state.features.search !== false ? `
           <div class="global-search">
             <input id="global-search-input" class="input" type="text" placeholder="搜索会议 / 待办 / 会议室" autocomplete="off" />
             <div class="gs-results" id="gs-results" hidden></div>
-          </div>
+          </div>` : ''}
           <nav class="side-nav" id="nav">
             ${groups.map((g) => `
               <div class="nav-group">
@@ -661,6 +663,7 @@
                 ${g.items.map((item) => `<a href="#/${item.key}" data-route="${item.key}"><span class="nav-label">${item.label}</span></a>`).join('')}
               </div>`).join('')}
           </nav>
+          ${state.features.pomodoro !== false ? `
           <div class="pomo" id="pomo">
             <div class="pomo-top">
               <span class="pomo-title">番茄时间</span>
@@ -672,7 +675,7 @@
               <button class="btn btn-sm btn-primary" id="pomo-toggle" type="button">开始</button>
               <button class="btn btn-sm btn-ghost" id="pomo-reset" type="button">重置</button>
             </div>
-          </div>
+          </div>` : ''}
           <div class="sidebar-foot">
             <a class="ghost-link" href="${BASE}/display" target="_blank" rel="noopener">展示页 ↗</a>
             <div class="user-chip">
@@ -718,8 +721,8 @@
     $$('#nav a').forEach((a) => a.addEventListener('click', closeNav));
     $('#logout-btn').addEventListener('click', logout);
     wireNotifications();
-    wireGlobalSearch();
-    wirePomodoro();
+    if (state.features.search !== false) wireGlobalSearch();
+    if (state.features.pomodoro !== false) wirePomodoro();
   }
 
   // ---------- 番茄时间 ----------

@@ -7,6 +7,7 @@ const {
   createReservation, updateReservation, cancelReservation, getReservationById,
   listReservations, getBookingGrid, getRules, parseRoom,
   getBusyByDate, getUtilization,
+  checkInReservation, releaseReservation, createSeries,
 } = require('../reservations');
 const { badRequest, notFound, forbidden } = require('../errors');
 const { audit, auditFailure } = require('../audit');
@@ -27,7 +28,7 @@ router.get('/grid', requireActive, (req, res, next) => {
 
 router.get('/', requireActive, (req, res, next) => {
   try {
-    const scope = req.query.scope === 'all' ? 'all' : 'mine';
+    const scope = req.query.scope === 'all' ? 'all' : (req.query.scope === 'invited' ? 'invited' : 'mine');
     if (scope === 'all' && !hasPermission(req, 'reservation:read')) {
       throw forbidden('无权查看全部预订');
     }
@@ -86,6 +87,127 @@ router.get('/:id', requireActive, (req, res, next) => {
     }
     res.json({ reservation: item });
   } catch (err) {
+    next(err);
+  }
+});
+
+router.post('/series', requirePermission('reservation:create'), (req, res, next) => {
+  const meta = { module: 'reservation', action: 'create-series', targetType: 'reservation' };
+  try {
+    const body = req.body || {};
+    const roomRow = db.prepare('SELECT * FROM rooms WHERE id = ?').get(Number(body.roomId));
+    if (!roomRow) throw notFound('会议室不存在');
+    const room = parseRoom(roomRow);
+    if (room.status !== 'active') throw badRequest('该会议室已停用');
+    meta.targetLabel = String(body.title || '').slice(0, 60);
+
+    const { created, skipped } = createSeries({ user: req.user, room, input: body });
+    meta.targetId = created.length ? created[0].id : '';
+    audit(req, {
+      ...meta,
+      after: {
+        title: meta.targetLabel,
+        created: created.length,
+        skipped: skipped.length,
+        dates: created.map((c) => c.date).join(','),
+      },
+    });
+    for (const item of created) {
+      notify.create({
+        userId: req.user.id,
+        type: 'created',
+        title: '周期预订成功',
+        body: `${item.date} ${item.startTime}–${item.endTime} · ${item.roomName} · ${item.title}`,
+        refType: 'reservation',
+        refId: item.id,
+      });
+      for (const person of item.invitees || []) {
+        notify.create({
+          userId: person.userId,
+          type: 'info',
+          title: '会议邀请',
+          body: `${item.date} ${item.startTime}–${item.endTime} · ${item.roomName} · ${item.title}（预订人 ${item.userName}）`,
+          refType: 'reservation',
+          refId: item.id,
+        });
+      }
+    }
+    res.status(201).json({
+      created,
+      skipped,
+      message: created.length
+        ? `已订好 ${created.length} 场${skipped.length ? `，${skipped.length} 场因冲突跳过` : ''}`
+        : '这几周该时段都已被占用',
+      rules: getRules(),
+    });
+  } catch (err) {
+    auditFailure(req, meta, err);
+    next(err);
+  }
+});
+
+router.post('/:id/checkin', requireActive, (req, res, next) => {
+  const meta = { module: 'reservation', action: 'checkin', targetType: 'reservation' };
+  try {
+    const id = Number(req.params.id);
+    const row = db.prepare('SELECT * FROM reservations WHERE id = ?').get(id);
+    if (!row) throw notFound('预订不存在');
+    const isParticipant = row.user_id === req.user.id || db.prepare(
+      'SELECT 1 FROM reservation_invitees WHERE reservation_id = ? AND user_id = ?',
+    ).get(id, req.user.id);
+    if (!isParticipant && !hasPermission(req, 'reservation:update')) {
+      throw forbidden('无权为他人预订签到');
+    }
+    meta.targetId = id;
+    meta.targetLabel = row.title;
+    const reservation = checkInReservation({ id, operatorId: req.user.id });
+    audit(req, { ...meta, after: { checkInAt: reservation.checkInAt } });
+    res.json({ reservation, message: '已签到' });
+  } catch (err) {
+    auditFailure(req, meta, err);
+    next(err);
+  }
+});
+
+router.post('/:id/release', requireActive, (req, res, next) => {
+  const meta = { module: 'reservation', action: 'release', targetType: 'reservation' };
+  try {
+    const id = Number(req.params.id);
+    const row = db.prepare('SELECT * FROM reservations WHERE id = ?').get(id);
+    if (!row) throw notFound('预订不存在');
+    const isOwner = row.user_id === req.user.id;
+    if (!isOwner && !hasPermission(req, 'reservation:delete')) {
+      throw forbidden('无权释放他人预订');
+    }
+    meta.targetId = id;
+    meta.targetLabel = row.title;
+    const { reservation, promoted } = releaseReservation({
+      id,
+      operatorId: req.user.id,
+      reason: (req.body || {}).reason,
+    });
+    audit(req, {
+      ...meta,
+      before: { status: 'confirmed' },
+      after: { status: reservation.status, cancelReason: reservation.cancelReason, promotedCount: promoted.length },
+    });
+    for (const item of promoted) {
+      notify.create({
+        userId: item.userId,
+        type: 'promoted',
+        title: '候补已转正',
+        body: `${item.date} ${item.startTime}–${item.endTime} · ${item.roomName} · ${item.title}`,
+        refType: 'reservation',
+        refId: item.id,
+      });
+    }
+    res.json({
+      reservation,
+      promoted,
+      message: promoted.length ? `已释放，${promoted.length} 个候补已转正` : '已释放房间',
+    });
+  } catch (err) {
+    auditFailure(req, meta, err);
     next(err);
   }
 });

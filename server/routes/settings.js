@@ -1,7 +1,7 @@
 'use strict';
 
 const express = require('express');
-const { db, getSettings, DEFAULT_SETTINGS, THEME_MODES, PALETTES } = require('../db');
+const { db, getSettings, DEFAULT_SETTINGS, THEME_MODES, PALETTES, FEATURE_SETTINGS } = require('../db');
 const { requirePermission } = require('../permissions');
 const { getRules } = require('../reservations');
 const { badRequest } = require('../errors');
@@ -64,6 +64,11 @@ router.put('/', requirePermission('settings:update'), (req, res, next) => {
     }
     if (!PALETTES.includes(next.default_palette)) {
       throw badRequest('默认配色不在可选范围内');
+    }
+    for (const key of Object.values(FEATURE_SETTINGS)) {
+      if (next[key] !== undefined && !['0', '1'].includes(String(next[key]))) {
+        throw badRequest('功能开关只能填 0 或 1');
+      }
     }
 
     const changed = {};

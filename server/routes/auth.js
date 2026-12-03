@@ -12,7 +12,7 @@ const { db, THEME_MODES, PALETTES } = require('../db');
 const router = express.Router();
 
 router.get('/me', (req, res) => {
-  const { getSettings } = require('../db');
+  const { getSettings, featuresOf } = require('../db');
   const defaults = getSettings();
   res.json({
     user: auth.describeUser(req.user),
@@ -23,6 +23,7 @@ router.get('/me', (req, res) => {
     displayPath: `${config.basePath}/display`,
     defaultTheme: defaults.default_theme || 'auto',
     defaultPalette: defaults.default_palette || 'blue',
+    features: featuresOf(defaults),
   });
 });
 

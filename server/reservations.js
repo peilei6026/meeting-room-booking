@@ -1,6 +1,6 @@
 'use strict';
 
-const { db, getSettings } = require('./db');
+const { db, getSettings, featuresOf } = require('./db');
 const { ApiError, badRequest, conflict: conflictError, notFound } = require('./errors');
 const time = require('./time');
 
@@ -22,7 +22,17 @@ function getRules() {
     auditRetentionMonths: clampInt(s.audit_retention_months, 1, 120, 12),
     displayTitleMode: ['full', 'short', 'hidden'].includes(s.display_title_mode)
       ? s.display_title_mode : 'full',
+    noCheckinReleaseMinutes: clampInt(s.no_checkin_release_minutes, 0, 120, 15),
+    features: featuresOf(s),
   };
+}
+
+/** 功能开关校验：关掉的功能在接口层直接拒绝，避免绕过前端直调 */
+function requireFeature(name, label) {
+  const features = featuresOf(getSettings());
+  if (!features[name]) {
+    throw badRequest(`${label}功能已在系统配置中关闭`);
+  }
 }
 
 /** 展示端会议主题脱敏：完整 / 简称（前 6 个字）/ 隐藏 */
@@ -94,6 +104,7 @@ function serializeReservation(row) {
     cancelReason: row.cancel_reason || '',
     promotedAt: row.promoted_at || null,
     queuePosition: row.queue_position || null,
+    checkInAt: row.check_in_at || null,
     invitees: [],
   };
 }
@@ -127,6 +138,7 @@ function attachInvitees(items) {
 
 /** 规范化参会人入参：去重、去掉预订人自己、只保留有效启用账号 */
 function normalizeInviteeIds(raw, ownerId) {
+  if (!featuresOf(getSettings()).invitees) return raw === undefined ? null : [];
   if (raw === undefined) return null; // 未传表示不改动
   const list = Array.isArray(raw) ? raw : [];
   const ids = [...new Set(list.map((v) => Number(v)).filter((n) => Number.isInteger(n) && n > 0))]
@@ -386,7 +398,81 @@ function promoteWaitlist(roomId) {
   return promoted;
 }
 
+/** 签到：会前 15 分钟起、会议结束前都可签 */
+function checkInReservation({ id, operatorId }) {
+  requireFeature('checkin', '会议签到');
+  const row = db.prepare('SELECT * FROM reservations WHERE id = ?').get(id);
+  if (!row) throw notFound('预订不存在');
+  if (row.status === 'cancelled') throw badRequest('已取消的预订不能签到');
+  if (row.status === 'waitlist') throw badRequest('候补预订转正后才能签到');
+  if (row.check_in_at) return getReservationById(id);
+
+  const now = Date.now();
+  if (now < row.start_at - 15 * time.MINUTE_MS) throw badRequest('会议开始前 15 分钟内才能签到');
+  if (now > row.end_at) throw badRequest('会议已结束，不能再签到');
+
+  db.prepare('UPDATE reservations SET check_in_at = ?, updated_at = ? WHERE id = ?')
+    .run(now, now, id);
+  return getReservationById(id);
+}
+
+/** 超时未签到释放：仅限已过宽限期、且没人签到、尚未结束的本人预订 */
+function releaseReservation({ id, operatorId, reason }) {
+  requireFeature('checkin', '超时释放房间');
+  const row = db.prepare('SELECT * FROM reservations WHERE id = ?').get(id);
+  if (!row) throw notFound('预订不存在');
+  if (row.status !== 'confirmed') throw badRequest('只有已确认的预订可以释放');
+  if (row.check_in_at) throw badRequest('该会议已签到，不能释放');
+
+  const rules = getRules();
+  const grace = rules.noCheckinReleaseMinutes;
+  const deadline = row.start_at + grace * time.MINUTE_MS;
+  if (Date.now() < deadline) {
+    throw badRequest(`会议开始 ${grace} 分钟后仍无人签到，才能释放房间`);
+  }
+  if (Date.now() >= row.end_at) throw badRequest('会议已结束，无需释放');
+
+  const now = Date.now();
+  db.prepare(`
+    UPDATE reservations
+    SET status = 'cancelled', cancelled_at = ?, cancelled_by = ?, cancel_reason = ?, updated_at = ?
+    WHERE id = ?
+  `).run(now, operatorId, String(reason || '超时未签到，已释放房间').slice(0, 200), now, id);
+
+  const promoted = promoteWaitlist(row.room_id);
+  return { reservation: getReservationById(id), promoted };
+}
+
+/** 周期预订：一次性为接下来 N 周同一时段建预订，冲突的跳过不影响其他周 */
+function createSeries({ user, room, input }) {
+  requireFeature('series', '周期预订');
+  const weeks = clampInt(input.weeks, 1, 12, 4);
+  const created = [];
+  const skipped = [];
+  for (let i = 0; i < weeks; i += 1) {
+    const date = time.addDays(input.date, i * 7);
+    try {
+      const item = createReservation({
+        user,
+        room,
+        input: { ...input, date, inviteeIds: input.inviteeIds },
+      });
+      created.push(item);
+    } catch (err) {
+      if (err && err.code === 'CONFLICT') {
+        skipped.push({ date, reason: '该时段已被预订' });
+        continue;
+      }
+      // 其他校验错误（超出开放时段/超长等）整体视为该周不可订
+      if (i === 0) throw err;
+      skipped.push({ date, reason: err && err.message ? err.message : '该周不可预订' });
+    }
+  }
+  return { created, skipped };
+}
+
 function listReservations({ date, dateFrom, dateTo, roomId, status, scope, userId }) {
+  if (scope === 'invited' && !featuresOf(getSettings()).invitees) return [];
   const where = [];
   const params = [];
   if (time.isValidDateStr(date)) {
@@ -412,6 +498,10 @@ function listReservations({ date, dateFrom, dateTo, roomId, status, scope, userI
   }
   if (scope === 'mine') {
     where.push('r.user_id = ?');
+    params.push(userId);
+  }
+  if (scope === 'invited') {
+    where.push(`r.id IN (SELECT reservation_id FROM reservation_invitees WHERE user_id = ?)`);
     params.push(userId);
   }
   const sql = `${baseSelect} ${where.length ? `WHERE ${where.join(' AND ')}` : ''}
@@ -455,6 +545,21 @@ function getBookingGrid(date, userId) {
   });
   attachInvitees(mine);
 
+  /** 受邀参加、但不是自己订的会（功能关闭时不给数据） */
+  const inviteeOn = rules.features.invitees;
+  const invited = !inviteeOn ? [] : db.prepare(`
+    ${baseSelect}
+    WHERE r.status IN ('confirmed', 'waitlist') AND r.end_at >= ?
+      AND r.user_id <> ?
+      AND r.id IN (SELECT reservation_id FROM reservation_invitees WHERE user_id = ?)
+    ORDER BY r.start_at
+  `).all(Date.now() - time.DAY_MS, userId, userId).map((row) => {
+    const item = serializeReservation(row);
+    item.queuePosition = queuePositionOf(row);
+    return item;
+  });
+  attachInvitees(invited);
+
   return {
     date,
     now: Date.now(),
@@ -464,6 +569,7 @@ function getBookingGrid(date, userId) {
       reservations: byRoom.get(room.id) || [],
     })),
     myReservations: mine,
+    myInvited: invited,
   };
 }
 
@@ -524,6 +630,7 @@ function confirmedCount(rows) {
 
 /** 同事忙闲：某天全部启用账号的占用时段（只读聚合） */
 function getBusyByDate(date) {
+  requireFeature('busy', '同事忙闲');
   const start = time.dayStart(date);
   const users = db.prepare(`
     SELECT id, name, department, position FROM users
@@ -570,6 +677,7 @@ function getBusyByDate(date) {
 
 /** 会议室利用率与高峰分布（只读聚合） */
 function getUtilization(dateFrom, dateTo) {
+  requireFeature('utilization', '会议室利用率看板');
   const from = time.isValidDateStr(dateFrom) ? dateFrom : time.todayStr();
   const to = time.isValidDateStr(dateTo) ? dateTo : from;
   const startTs = time.dayStart(from);
@@ -665,4 +773,8 @@ module.exports = {
   setInvitees,
   getBusyByDate,
   getUtilization,
+  checkInReservation,
+  releaseReservation,
+  createSeries,
+  requireFeature,
 };

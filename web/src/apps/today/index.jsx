@@ -157,6 +157,7 @@ function TodayPage() {
   const [suggest, setSuggest] = useState(null);
   const [signIndex, setSignIndex] = useState(() => Number(today.replace(/-/g, '')) % SIGNS.length);
   const [ach, setAch] = useState(null);
+  const [persona, setPersona] = useState(null);
   const [pomoWeek, setPomoWeek] = useState(null);
   const [picked, setPicked] = useState(0);
   const [rolling, setRolling] = useState(false);
@@ -209,6 +210,13 @@ function TodayPage() {
   }, []);
 
   useEffect(() => () => { if (rollRef.current) clearInterval(rollRef.current); }, []);
+
+  // 会议人格：半年预订习惯算出来的人设，纯属娱乐
+  useEffect(() => {
+    let alive = true;
+    api('/reservations/persona').then((d) => { if (alive) setPersona(d); }).catch(() => {});
+    return () => { alive = false; };
+  }, []);
 
   useEffect(() => {
     let alive = true;
@@ -290,6 +298,22 @@ function TodayPage() {
         toast(`今天就先做「${item.title}」`, 'success');
       }
     }, 130);
+  }
+
+  async function copyPersona() {
+    if (!persona) return;
+    const text = `我的会议人格是「${persona.title}」：${persona.line}`;
+    try {
+      await navigator.clipboard.writeText(text);
+      toast('人设已复制，去群里发一句', 'success');
+    } catch (e) {
+      const ta = document.createElement('textarea');
+      ta.value = text;
+      document.body.appendChild(ta);
+      ta.select();
+      try { document.execCommand('copy'); toast('人设已复制', 'success'); } catch (e2) { toast('复制失败', 'warn'); }
+      document.body.removeChild(ta);
+    }
   }
 
   async function copyDigest() {
@@ -813,6 +837,27 @@ function TodayPage() {
               </div>
             </div>
           </section>
+
+          {persona ? (
+            <section className="card tdy-persona">
+              <div className="card-head">
+                <div>
+                  <div className="card-title">我的会议人格</div>
+                  <div className="card-sub">按你近半年的预订习惯算出来的，纯属娱乐</div>
+                </div>
+                <button className="btn btn-sm" type="button" onClick={copyPersona}>复制人设</button>
+              </div>
+              <div className={`persona-body persona-${persona.key}`}>
+                <div className="persona-mark">{persona.title}</div>
+                <div className="persona-text">
+                  <div className="persona-line">{persona.line}</div>
+                  <div className="persona-tags">
+                    {persona.tags.map((t) => <span key={t} className="badge badge-gray">{t}</span>)}
+                  </div>
+                </div>
+              </div>
+            </section>
+          ) : null}
 
         </>
       )}

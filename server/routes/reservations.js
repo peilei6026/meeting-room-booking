@@ -79,6 +79,109 @@ router.get('/utilization', requireActive, (req, res, next) => {
   }
 });
 
+// 会议人格：拿近半年的预订习惯编个好玩的人设（纯娱乐）
+router.get('/persona', requireActive, (req, res, next) => {
+  try {
+    const now = Date.now();
+    const rows = db.prepare(`
+      SELECT r.status, r.start_at, r.end_at, r.attendees, rooms.name AS room_name
+      FROM reservations r LEFT JOIN rooms ON rooms.id = r.room_id
+      WHERE r.user_id = ? AND r.start_at >= ? AND r.start_at <= ?
+    `).all(req.user.id, now - 180 * 86400000, now + 30 * 86400000);
+    const OFFSET = 8 * 3600000;
+    const local = (ts) => new Date(Number(ts) + OFFSET);
+    const confirmed = rows.filter((r) => r.status === 'confirmed');
+    const waitlist = rows.filter((r) => r.status === 'waitlist');
+    const sessions = confirmed.length;
+    const avgMin = sessions
+      ? Math.round(confirmed.reduce((sum, r) => sum + Math.max(0, (r.end_at - r.start_at) / 60000), 0) / sessions)
+      : 0;
+    const roomCount = {};
+    confirmed.forEach((r) => { const k = r.room_name || '会议室'; roomCount[k] = (roomCount[k] || 0) + 1; });
+    const fav = Object.entries(roomCount).sort((a, b) => b[1] - a[1])[0] || null;
+    const favShare = sessions && fav ? fav[1] / sessions : 0;
+    const earlyShare = sessions ? confirmed.filter((r) => local(r.start_at).getUTCHours() < 9).length / sessions : 0;
+    const lateShare = sessions ? confirmed.filter((r) => local(r.end_at).getUTCHours() >= 18).length / sessions : 0;
+    const weekend = confirmed.filter((r) => [0, 6].includes(local(r.start_at).getUTCDay())).length;
+    const weekdayCount = [0, 0, 0, 0, 0, 0, 0];
+    confirmed.forEach((r) => { weekdayCount[local(r.start_at).getUTCDay()] += 1; });
+    const favWeekday = weekdayCount.indexOf(Math.max(...weekdayCount));
+
+    let key = 'steady';
+    if (sessions < 3) key = 'newcomer';
+    else if (weekend >= Math.max(2, sessions * 0.3)) key = 'weekend';
+    else if (earlyShare >= 0.4) key = 'earlybird';
+    else if (avgMin >= 90) key = 'marathon';
+    else if (favShare >= 0.6) key = 'loyal';
+    else if (waitlist.length >= 2) key = 'sniper';
+    else if (lateShare >= 0.4) key = 'nightowl';
+
+    const PRESETS = {
+      newcomer: { title: '观察者', line: '会还没订几场，先摸清每间房的脾气。' },
+      weekend: { title: '周末常驻', line: '别人休息的时间你在开会，公司欠你一杯咖啡。' },
+      earlybird: { title: '早八战神', line: '九点前把会开完，剩下一天都是你的。' },
+      marathon: { title: '长会选手', line: '一小时起步，你的会像一集电视剧。' },
+      loyal: { title: '房间专一', line: '只认一间房，熟到知道哪把椅子不响。' },
+      sniper: { title: '捡漏王', line: '候补排到你就算赢，手速比网速还快。' },
+      nightowl: { title: '傍晚档', line: '白天不开会，五点以后才进入状态。' },
+      steady: { title: '均衡派', line: '会开得不多不少，时间安排刚刚好。' },
+    };
+    const preset = PRESETS[key];
+    const tags = [];
+    if (sessions) tags.push(`场均 ${avgMin} 分钟`);
+    if (fav && favShare >= 0.3) tags.push(`最常去 ${fav[0]}`);
+    if (sessions) tags.push(`最爱${'周日,周一,周二,周三,周四,周五,周六'.split(',')[favWeekday]}`);
+    if (waitlist.length) tags.push(`候补 ${waitlist.length} 次`);
+    if (weekend) tags.push(`周末 ${weekend} 场`);
+
+    res.json({
+      key,
+      title: preset.title,
+      line: preset.line,
+      tags: tags.slice(0, 4),
+      stats: {
+        sessions,
+        avgMin,
+        favRoom: fav ? fav[0] : '',
+        favShare: Math.round(favShare * 100),
+        weekend,
+        waitlist: waitlist.length,
+        favWeekday,
+      },
+    });
+  } catch (err) {
+    next(err);
+  }
+});
+
+// 抢房热力时钟：近 N 周，周几几点被订得最多
+router.get('/heatclock', requireActive, (req, res, next) => {
+  try {
+    const weeks = Math.min(26, Math.max(4, Number(req.query.weeks) || 8));
+    const now = Date.now();
+    const from = now - weeks * 7 * 86400000;
+    const rows = db.prepare(`
+      SELECT start_at FROM reservations
+      WHERE status = 'confirmed' AND start_at >= ? AND start_at <= ?
+    `).all(from, now);
+    const cells = Array.from({ length: 7 }, () => Array.from({ length: 13 }, () => 0));
+    let total = 0;
+    rows.forEach((r) => {
+      const d = new Date(Number(r.start_at) + 8 * 3600000);
+      const weekday = (d.getUTCDay() + 6) % 7; // 0 = 周一
+      const hour = d.getUTCHours();
+      if (hour >= 8 && hour <= 20) {
+        cells[weekday][hour - 8] += 1;
+        total += 1;
+      }
+    });
+    const max = Math.max(1, ...cells.reduce((a, row) => a.concat(row), []));
+    res.json({ weeks, total, max, cells });
+  } catch (err) {
+    next(err);
+  }
+});
+
 // 本月预订榜：按已确认场次排出谁最常用会议室
 router.get('/leaderboard', requireActive, (req, res, next) => {
   try {

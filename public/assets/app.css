@@ -4045,3 +4045,27 @@ table.data thead th { background: var(--surface-2); }
   .lb-name { flex-wrap: wrap; gap: 2px 8px; }
   .lb-val { display: none; }
 }
+
+/* 我的会议人格 */
+.tdy-persona .persona-body { display: flex; align-items: center; gap: 16px; }
+.persona-mark { flex: none; padding: 10px 16px; border-radius: 12px; font-size: 17px; font-weight: 700; letter-spacing: 0.5px; background: color-mix(in srgb, var(--primary) 16%, var(--surface-2)); color: var(--primary); }
+.persona-text { min-width: 0; }
+.persona-line { font-size: 14px; color: var(--ink); line-height: 1.6; }
+.persona-tags { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+
+/* 抢房热力时钟 */
+.heatclock { display: grid; gap: 4px; width: fit-content; max-width: 100%; min-width: 0; overflow-x: auto; }
+.hc-row { display: grid; grid-template-columns: 36px repeat(13, clamp(15px, 3.2vw, 42px)); gap: 4px; align-items: center; }
+.hc-hour { font-size: 10.5px; color: var(--muted); text-align: center; }
+.hc-head .hc-hour:last-child { text-align: right; } font-variant-numeric: tabular-nums; white-space: nowrap; }
+.hc-week { font-size: 11.5px; color: var(--muted); }
+.hc-cell { display: block; height: 24px; border-radius: 5px; background: var(--surface-2); box-shadow: inset 0 0 0 1px var(--line-soft, rgba(255,255,255,0.04)); }
+.hc-cell.has { box-shadow: none; }
+
+@media (max-width: 560px) {
+  .heatclock { width: 100%; }
+  .hc-hour { font-size: 9.5px; letter-spacing: -0.3px; }
+  .tdy-persona .persona-body { flex-direction: column; align-items: flex-start; gap: 10px; }
+  .hc-row { grid-template-columns: 28px repeat(13, minmax(0, 1fr)); gap: 2px; }
+  .hc-cell { height: 18px; }
+}

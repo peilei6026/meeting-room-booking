@@ -127,6 +127,7 @@ function RoomsPage() {
   const [editing, setEditing] = useState(null); // {room} 或 {} 表示新增
   const [pendingDel, setPendingDel] = useState(null);
   const [board, setBoard] = useState(null);
+  const [heat, setHeat] = useState(null);
   const [weekUtil, setWeekUtil] = useState({});
 
   async function load() {
@@ -143,6 +144,13 @@ function RoomsPage() {
   useEffect(() => {
     fetchMe().then(setMe);
     if (!savedRooms) load();
+  }, []);
+
+  // 抢房热力：近 8 周周几几点最抢手
+  useEffect(() => {
+    api('/reservations/heatclock?weeks=8')
+      .then(setHeat)
+      .catch(() => setHeat(null));
   }, []);
 
   // 本月谁订得最多，排行榜（按已确认场次）
@@ -302,6 +310,44 @@ function RoomsPage() {
           </div>
         ) : (
           <div className="empty"><strong>本月还没有已确认的预订</strong>订完会议室就会出现在这里</div>
+        )}
+      </div>
+
+      <div className="card">
+        <div className="card-head">
+          <div>
+            <div className="card-title">抢房热力时钟</div>
+            <div className="card-sub">近 8 周，周几几点最抢手，颜色越深越难抢</div>
+          </div>
+          <span className="badge badge-gray">{heat ? `共 ${heat.total} 场` : '…'}</span>
+        </div>
+        {heat ? (
+          <div className="heatclock">
+            <div className="hc-row hc-head">
+              <span className="hc-week" />
+              {Array.from({ length: 13 }, (_, i) => i + 8).map((h) => (
+                <span key={h} className="hc-hour">{h % 2 === 0 ? `${h}:00` : ''}</span>
+              ))}
+            </div>
+            {['周一', '周二', '周三', '周四', '周五', '周六', '周日'].map((w, wi) => (
+              <div className="hc-row" key={w}>
+                <span className="hc-week">{w}</span>
+                {(heat.cells[wi] || []).map((count, i) => {
+                  const pct = count ? Math.min(88, 14 + (count / heat.max) * 76) : 0;
+                  return (
+                    <i
+                      key={i}
+                      className={`hc-cell${count ? ' has' : ''}`}
+                      title={`${w} ${i + 8}:00 · ${count} 场`}
+                      style={count ? { background: `color-mix(in srgb, var(--primary) ${pct}%, var(--surface-2))` } : undefined}
+                    />
+                  );
+                })}
+              </div>
+            ))}
+          </div>
+        ) : (
+          <div className="empty"><strong>还没有足够的数据</strong>多订几场会议就能看出规律</div>
         )}
       </div>
 

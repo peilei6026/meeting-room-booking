@@ -1458,31 +1458,49 @@ table.data tbody tr:hover td {
 }
 
 .preview-box {
-  background: linear-gradient(160deg, var(--primary), var(--primary-strong));
-  color: var(--primary-soft);
+  display: flex;
+  flex-direction: column;
+  background: var(--surface);
+  color: var(--ink-2);
+  border: 1px solid var(--line);
   border-radius: var(--radius);
-  padding: 20px;
+  padding: 18px 20px;
+  box-shadow: var(--e1);
 }
 
 .preview-box h3 {
   font-size: 14px;
-  margin-bottom: 10px;
+  color: var(--ink);
+  margin-bottom: 8px;
 }
 
 .preview-line {
   display: flex;
   justify-content: space-between;
-  padding: 7px 0;
-  border-bottom: 1px solid rgba(255, 255, 255, 0.14);
+  gap: 12px;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--line-soft);
   font-size: 12.5px;
 }
 
-.preview-line:last-child {
+.preview-line:last-of-type {
   border-bottom: none;
 }
 
 .preview-line span:first-child {
-  opacity: 0.75;
+  color: var(--muted);
+}
+
+.preview-line strong {
+  color: var(--ink);
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.preview-box > p {
+  margin-top: auto;
+  padding-top: 14px;
+  color: var(--muted);
 }
 
 /* ---------- 登录 ---------- */
@@ -3511,11 +3529,7 @@ textarea:focus {
 .preview-box { display: flex; flex-direction: column; }
 .preview-box > p:last-of-type { margin-top: auto; }
 
-/* 当前生效规则：行等距撑满，说明贴底 */
-.preview-box { justify-content: space-between; }
 
-/* 当前生效规则：不再拉伸等高，避免大片蓝色空区，仅顶部对齐 */
-.settings-grid .preview-box { align-self: start; justify-content: flex-start; }
 
 /* 顶部提示：多条并存时显示数量，单条不显示数字 */
 .toast[data-n="1"] .toast-num { display: none; }
@@ -3548,3 +3562,7 @@ textarea:focus {
 .qt-hero-form input::placeholder { color: var(--muted); }
 .qt-hero-form input:focus,
 .qt-hero-form select:focus { border-color: var(--primary); box-shadow: 0 0 0 3px var(--primary-shadow); }
+
+/* 当前生效规则：与左卡顶部对齐，按内容高度收住，不拉伸出空区 */
+.settings-grid > .preview-box { align-self: start; }
+.preview-box > p { margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--line-soft); }

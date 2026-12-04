@@ -1010,6 +1010,13 @@ function TodayPage() {
                     </div>
                   </div>
                 </div>
+                <div className="pet-facts">
+                  <span>会议 {pet.sources.sessions} 场</span>
+                  <span>番茄 {pet.sources.pomos} 个</span>
+                  <span>打卡 {pet.sources.habits} 次</span>
+                  <span>清待办 {pet.sources.tasksDone} 件</span>
+                  <span>互动 {pet.sources.pats} 次</span>
+                </div>
                 <div className="pet-actions">
                   {pet.actions.map((a) => (
                     <button

@@ -4176,6 +4176,28 @@ table.data thead th { background: var(--surface-2); }
   font-size: 12px;
   color: var(--muted);
 }
+.pet-facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  font-size: 12px;
+  color: var(--muted);
+}
+.pet-facts span {
+  position: relative;
+  padding-left: 8px;
+}
+.pet-facts span::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 50%;
+  width: 4px;
+  height: 4px;
+  margin-top: -2px;
+  border-radius: 50%;
+  background: var(--line);
+}
 .pet-actions {
   display: flex;
   flex-wrap: wrap;

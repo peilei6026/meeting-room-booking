@@ -494,6 +494,7 @@
           { key: 'book', label: '预订' },
           { key: 'quadrant', label: '四象限' },
           { key: 'calendar', label: '日历' },
+          { key: 'lab', label: '小站' },
         ],
       },
       {
@@ -1019,6 +1020,7 @@
     audit: { file: 'audit.js', global: 'MFAUDIT' },
     settings: { file: 'settings.js', global: 'MFSETTINGS' },
     calendar: { file: 'calendar.js', global: 'MFCALENDAR' },
+    lab: { file: 'lab.js', global: 'MFLAB' },
   };
   const mfState = { name: null, app: null, token: 0 };
   const mfLoads = {};

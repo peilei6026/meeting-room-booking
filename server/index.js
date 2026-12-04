@@ -47,6 +47,7 @@ app.use(`${config.basePath}/api/backup`, attachUser, require('./routes/backup'))
 app.use(`${config.basePath}/api/quadrant`, attachUser, require('./routes/quadrant'));
 app.use(`${config.basePath}/api/habits`, attachUser, require('./routes/habits'));
 app.use(`${config.basePath}/api/fun`, attachUser, require('./routes/fun'));
+app.use(`${config.basePath}/api/lab`, attachUser, require('./routes/lab'));
 app.use(`${config.basePath}/api/calendar`, attachUser, require('./routes/calendar'));
 app.use(`${config.basePath}/api/pomodoro`, attachUser, require('./routes/pomodoro'));
 app.use(`${config.basePath}/api/achievements`, attachUser, require('./routes/achievements'));

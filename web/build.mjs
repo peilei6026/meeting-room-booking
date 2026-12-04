@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const targets = process.argv.slice(2);
-const apps = targets.length ? targets : ['today', 'quadrant', 'book', 'rooms', 'users', 'roles', 'audit', 'settings', 'calendar'];
+const apps = targets.length ? targets : ['today', 'quadrant', 'book', 'rooms', 'users', 'roles', 'audit', 'settings', 'calendar', 'lab'];
 
 console.log('▶ 构建共享 React 运行时 vendor.js');
 execFileSync('npx', ['vite', 'build', '--logLevel', 'warn'], {

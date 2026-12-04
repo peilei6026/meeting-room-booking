@@ -4159,6 +4159,7 @@ table.data thead th { background: var(--surface-2); }
   color: var(--muted);
 }
 .pet-bar {
+  max-width: 520px;
   height: 8px;
   border-radius: 999px;
   background: var(--surface-3);

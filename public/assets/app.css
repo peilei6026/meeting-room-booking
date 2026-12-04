@@ -4109,3 +4109,198 @@ table.data thead th { background: var(--surface-2); }
   .habit { flex-direction: row; align-items: center; flex-wrap: wrap; gap: 4px 10px; }
   .habit-state { margin-left: auto; }
 }
+
+/* 工位小宠物 */
+.tdy-pet .pet-body {
+  padding: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.pet-stage {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+.pet-face {
+  flex: 0 0 84px;
+  width: 84px;
+  height: 84px;
+  display: grid;
+  place-items: center;
+  font-size: 42px;
+  line-height: 1;
+  border-radius: 18px;
+  background: var(--surface-2);
+  border: 1px solid var(--line);
+  animation: pet-breathe 3.6s ease-in-out infinite;
+}
+@keyframes pet-breathe {
+  0%, 100% { transform: translateY(0) scale(1); }
+  50% { transform: translateY(-4px) scale(1.03); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .pet-face { animation: none; }
+}
+.pet-meta {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.pet-name {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--ink);
+}
+.pet-mood {
+  font-size: 13px;
+  color: var(--muted);
+}
+.pet-bar {
+  height: 8px;
+  border-radius: 999px;
+  background: var(--surface-3);
+  overflow: hidden;
+}
+.pet-bar > i {
+  display: block;
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, var(--primary), var(--accent));
+  transition: width .4s ease;
+}
+.pet-bar-cap {
+  font-size: 12px;
+  color: var(--muted);
+}
+.pet-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.pet-act {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 9px 14px;
+  font-size: 13px;
+  color: var(--ink);
+  background: var(--surface-2);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  cursor: pointer;
+  transition: border-color .18s ease, color .18s ease;
+}
+.pet-act:hover:not(:disabled) {
+  border-color: var(--primary);
+  color: var(--primary);
+}
+.pet-act.is-done {
+  opacity: .55;
+  cursor: default;
+}
+.pet-act-emoji { font-size: 15px; }
+
+/* 倒数日 */
+.tdy-countdown .cd-body {
+  padding: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.cd-form {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.cd-emoji-input {
+  width: 56px;
+  padding: 8px 6px;
+  text-align: center;
+  font-size: 16px;
+  color: var(--ink);
+  background: var(--surface-2);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+}
+.cd-title-input {
+  flex: 1 1 180px;
+  min-width: 0;
+  padding: 8px 10px;
+  font-size: 13px;
+  color: var(--ink);
+  background: var(--surface-2);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+}
+.cd-date-input {
+  padding: 8px 10px;
+  font-size: 13px;
+  color: var(--ink);
+  background: var(--surface-2);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  color-scheme: light dark;
+}
+.cd-row {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
+  gap: 12px;
+}
+.cd-item {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--surface-2);
+}
+.cd-emoji { font-size: 16px; }
+.cd-title {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 13px;
+  color: var(--ink);
+}
+.cd-num {
+  font-size: 20px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  color: var(--primary);
+}
+.cd-item.is-today .cd-num { color: var(--accent); }
+.cd-unit {
+  font-size: 12px;
+  color: var(--muted);
+}
+.cd-del {
+  width: 20px;
+  height: 20px;
+  align-self: center;
+  padding: 0;
+  font-size: 14px;
+  line-height: 1;
+  color: var(--muted);
+  background: transparent;
+  border: none;
+  cursor: pointer;
+}
+.cd-del:hover { color: var(--danger); }
+.cd-empty {
+  font-size: 13px;
+  color: var(--muted);
+}
+@media (max-width: 560px) {
+  .pet-stage { flex-direction: column; align-items: stretch; gap: 12px; }
+  .pet-meta { width: 100%; }
+  .pet-face { flex: none; width: 64px; height: 64px; font-size: 32px; }
+  .pet-act { flex: 1 1 40%; justify-content: center; }
+  .cd-row { grid-template-columns: 1fr; }
+  .cd-form > button { width: 100%; }
+}

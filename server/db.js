@@ -219,6 +219,24 @@ CREATE TABLE IF NOT EXISTS habit_logs (
   created_at INTEGER NOT NULL
 );
 CREATE UNIQUE INDEX IF NOT EXISTS idx_habit_unique ON habit_logs(user_id, habit_key, log_date);
+
+CREATE TABLE IF NOT EXISTS countdowns (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  title TEXT NOT NULL,
+  target_date TEXT NOT NULL,
+  emoji TEXT,
+  created_at INTEGER NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS pet_logs (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  action TEXT NOT NULL,
+  action_date TEXT NOT NULL,
+  created_at INTEGER NOT NULL
+);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_pet_unique ON pet_logs(user_id, action, action_date);
 `);
 
 // 兼容历史库：补上手机号 / 密码列（老库只有 open_id）

@@ -164,6 +164,12 @@ function TodayPage() {
   const [pomoWeek, setPomoWeek] = useState(null);
   const [picked, setPicked] = useState(0);
   const [rolling, setRolling] = useState(false);
+  const [pet, setPet] = useState(null);
+  const [cdn, setCdn] = useState(null);
+  const [cdOpen, setCdOpen] = useState(false);
+  const [cdTitle, setCdTitle] = useState('');
+  const [cdDate, setCdDate] = useState('');
+  const [cdEmoji, setCdEmoji] = useState('🎯');
   const rollRef = useRef(null);
 
   function load() {
@@ -220,6 +226,52 @@ function TodayPage() {
     api('/habits').then((d) => { if (alive) setHabits(d); }).catch(() => {});
     return () => { alive = false; };
   }, []);
+
+  // 工位小宠物 + 倒数日
+  useEffect(() => {
+    let alive = true;
+    api('/fun/pet').then((d) => { if (alive) setPet(d); }).catch(() => {});
+    api('/fun/countdowns').then((d) => { if (alive) setCdn(d); }).catch(() => {});
+    return () => { alive = false; };
+  }, []);
+
+  async function petAction(key) {
+    try {
+      const before = pet ? pet.stage.key : 0;
+      const d = await api('/fun/pet/action', { method: 'POST', body: { action: key } });
+      if (d.stage.key > before) toast(`它进化了，现在是「${d.stage.name}」`, 'success');
+      else toast('它记下了，心情 +1', 'success');
+      setPet(d);
+    } catch (err) {
+      toast(err.message, 'error');
+    }
+  }
+
+  async function addCountdown(e) {
+    e.preventDefault();
+    const title = cdTitle.trim();
+    if (!title || !cdDate) return;
+    try {
+      const d = await api('/fun/countdowns', { method: 'POST', body: { title, targetDate: cdDate, emoji: cdEmoji } });
+      setCdn(d);
+      setCdTitle('');
+      setCdDate('');
+      setCdOpen(false);
+      toast('记下了，到时候提醒你', 'success');
+    } catch (err) {
+      toast(err.message, 'error');
+    }
+  }
+
+  async function removeCountdown(id) {
+    try {
+      await api(`/fun/countdowns/${id}`, { method: 'DELETE' });
+      const d = await api('/fun/countdowns');
+      setCdn(d);
+    } catch (err) {
+      toast(err.message, 'error');
+    }
+  }
 
   // 会议人格：半年预订习惯算出来的人设，纯属娱乐
   useEffect(() => {
@@ -933,6 +985,101 @@ function TodayPage() {
                     <span className="habit-state">{h.done ? '✓ 已完成' : '点一下打卡'}</span>
                   </button>
                 ))}
+              </div>
+            </section>
+          ) : null}
+
+          {pet ? (
+            <section className="card tdy-pet">
+              <div className="card-head">
+                <div>
+                  <div className="card-title">工位小宠物</div>
+                  <div className="card-sub">开会、番茄、打卡、清待办都会给它攒经验，纯自己养</div>
+                </div>
+                <span className="badge badge-gray">连续互动 {pet.streak} 天</span>
+              </div>
+              <div className="pet-body">
+                <div className="pet-stage">
+                  <div className={`pet-face stage-${pet.stage.key}`}>{pet.stage.emoji}</div>
+                  <div className="pet-meta">
+                    <div className="pet-name">「{pet.stage.name}」期 · 共 {pet.xp} 点经验</div>
+                    <div className="pet-mood">{pet.mood}</div>
+                    <div className="pet-bar"><i style={{ width: `${pet.stage.progress}%` }} /></div>
+                    <div className="pet-bar-cap">
+                      {pet.stage.toNext > 0 ? `再 ${pet.stage.toNext} 点进化成「${pet.stage.nextName}」` : '已经是顶配形态'}
+                    </div>
+                  </div>
+                </div>
+                <div className="pet-actions">
+                  {pet.actions.map((a) => (
+                    <button
+                      key={a.key}
+                      type="button"
+                      className={`pet-act${a.done ? ' is-done' : ''}`}
+                      disabled={a.done}
+                      onClick={() => petAction(a.key)}
+                    >
+                      <span className="pet-act-emoji">{a.emoji}</span>
+                      {a.done ? '今天做过了' : a.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            </section>
+          ) : null}
+
+          {cdn ? (
+            <section className="card tdy-countdown">
+              <div className="card-head">
+                <div>
+                  <div className="card-title">倒数日</div>
+                  <div className="card-sub">发工资、过年、纪念日，自己心里有个数</div>
+                </div>
+                <button className="btn btn-sm" type="button" onClick={() => setCdOpen((v) => !v)}>
+                  {cdOpen ? '收起' : '+ 记一个'}
+                </button>
+              </div>
+              <div className="cd-body">
+                {cdOpen ? (
+                  <form className="cd-form" onSubmit={addCountdown}>
+                    <input
+                      className="cd-emoji-input"
+                      value={cdEmoji}
+                      aria-label="图标"
+                      onChange={(e) => setCdEmoji(e.target.value)}
+                    />
+                    <input
+                      className="cd-title-input"
+                      placeholder="发工资 / 年会 / 生日"
+                      value={cdTitle}
+                      onChange={(e) => setCdTitle(e.target.value)}
+                    />
+                    <input
+                      className="cd-date-input"
+                      type="date"
+                      value={cdDate}
+                      onChange={(e) => setCdDate(e.target.value)}
+                    />
+                    <button className="btn btn-sm btn-primary" type="submit" disabled={!cdTitle.trim() || !cdDate}>
+                      加上
+                    </button>
+                  </form>
+                ) : null}
+                {cdn.items.length ? (
+                  <div className="cd-row">
+                    {cdn.items.map((it) => (
+                      <div key={it.id} className={`cd-item${it.days === 0 ? ' is-today' : ''}`}>
+                        <span className="cd-emoji">{it.emoji}</span>
+                        <span className="cd-title">{it.title}</span>
+                        <span className="cd-num">{it.days > 0 ? it.days : (it.days === 0 ? '今天' : Math.abs(it.days))}</span>
+                        <span className="cd-unit">{it.days > 0 ? '天' : (it.days === 0 ? '' : '天前')}</span>
+                        <button className="cd-del" type="button" onClick={() => removeCountdown(it.id)} aria-label="删除">×</button>
+                      </div>
+                    ))}
+                  </div>
+                ) : (
+                  <div className="cd-empty">还没有倒数日，点右上角记一个</div>
+                )}
               </div>
             </section>
           ) : null}

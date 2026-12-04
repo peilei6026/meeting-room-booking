@@ -321,6 +321,18 @@ router.get('/companion', requireActive, (req, res, next) => {
       else lines.push({ mood: 'happy', text: '小宠物今天被你照顾过了，心情很好。' });
     } catch (err) { /* ignore */ }
 
+    const pool = [
+      '会议间隙记得喝口水，别一坐就是三小时。',
+      '今天能少开一个会，就多留一小时给自己。',
+      '订会议室这种事，扔给左边那个页面就行。',
+      '番茄钟还没响，说明你还在专注，挺好。',
+      '外面的天我替你看过了，出门前抬一眼就行。',
+      '别急着一次做完，先做那件已经拖了三天的。',
+      '今天想摸鱼也行，先把要紧的十分钟干完。',
+    ];
+    const pick = pool.slice().sort(() => Math.random() - 0.5).slice(0, 3);
+    pick.forEach((text, i) => lines.push({ mood: ['happy', 'curious', 'busy'][i % 3], text }));
+
     res.json({ items: lines });
   } catch (err) {
     next(err);

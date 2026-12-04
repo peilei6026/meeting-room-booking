@@ -1020,7 +1020,7 @@ function TodayPage() {
                       onClick={() => petAction(a.key)}
                     >
                       <span className="pet-act-emoji">{a.emoji}</span>
-                      {a.done ? '今天做过了' : a.label}
+                      {a.done ? '已做' : a.label}
                     </button>
                   ))}
                 </div>
@@ -1078,7 +1078,7 @@ function TodayPage() {
                     ))}
                   </div>
                 ) : (
-                  <div className="cd-empty">还没有倒数日，点右上角记一个</div>
+                  <div className="cd-empty">还没有倒数日，点右上角记一个 —— 发工资、年会、生日、下次放假都能放进来</div>
                 )}
               </div>
             </section>

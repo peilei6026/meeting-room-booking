@@ -4300,7 +4300,8 @@ table.data thead th { background: var(--surface-2); }
   .pet-stage { flex-direction: column; align-items: stretch; gap: 12px; }
   .pet-meta { width: 100%; }
   .pet-face { flex: none; width: 64px; height: 64px; font-size: 32px; }
-  .pet-act { flex: 1 1 40%; justify-content: center; }
+  .pet-actions { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+  .pet-act { justify-content: center; padding: 9px 8px; }
   .cd-row { grid-template-columns: 1fr; }
   .cd-form > button { width: 100%; }
 }
